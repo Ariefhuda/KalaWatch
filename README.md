@@ -12,14 +12,17 @@ Aplikasi Android untuk Redmi Watch 3 yang bicara langsung ke jam lewat Bluetooth
 - **Arah.** Cari tempat, atau bagikan lokasi dari Google Maps atau WhatsApp ke Kala Watch. Petunjuk belokan dikirim ke jam. Petunjuk dari navigasi Google Maps juga bisa diteruskan.
 - **Olahraga.** Rekam lari, jalan, dan sepeda dengan GPS HP. Olahraga yang direkam jam ikut masuk, lengkap dengan jalur GPS. Bisa diekspor ke GPX.
 - **Kesehatan.** Langkah, detak jantung, tidur, oksigen darah, dan stres dari jam, dengan grafik harian dan mingguan.
+- **Asisten kesehatan.** Membandingkan angka hari ini dengan kebiasaanmu sendiri dan menjawab pertanyaan sederhana, langsung di HP tanpa internet. Isinya aturan, bukan model bahasa. Kalau mau membahas lebih jauh, ringkasan 14 hari bisa dibagikan ke aplikasi AI pilihanmu.
 - **Jam.** Alarm, notifikasi per aplikasi, cuaca, kontrol musik, cari jam, cari HP, ganti tampilan jam, dan jadwal pengukuran sensor.
 
 ## Batasnya
 
 - Peta di jam diperbarui sekitar tiap 15 detik, karena setiap pembaruan mengirim satu tampilan jam baru. Hanya denyut penanda posisi yang bergerak tiap detik.
+- Firmware 1.1.40 menolak alarm dari HP. Alarm Kala Watch disimpan di HP dan menggetarkan jam. Kalau jam terputus, HP yang berbunyi.
+- Oksigen darah tidak bisa diukur otomatis di jam ini. Ukur dari jamnya, hasilnya ikut tersinkron.
 - Lokasi langsung (live location) Google Maps dan WhatsApp tidak bisa dibaca. Minta pin biasa.
 - Aplikasi ini tidak memperbarui firmware jam. Pakai Mi Fitness kalau perlu.
-- Angka kesehatan berasal dari sensor jam dan bukan untuk keperluan medis.
+- Angka kesehatan berasal dari sensor jam dan bukan untuk keperluan medis. Asisten tidak mendiagnosis.
 
 ## Memasang
 
@@ -41,6 +44,8 @@ Data kesehatan, rute, dan kunci jam hanya disimpan di HP dan tidak ikut cadangan
 | Cari tempat | Kata pencarian dan perkiraan wilayah | Nominatim |
 | Cuaca | Lokasi yang dibulatkan ke sekitar 1 km | Open-Meteo |
 | Tautan pendek Google Maps | Tautannya | Google |
+
+Ringkasan kesehatan hanya keluar dari HP kalau kamu sendiri yang menekan **Bahas dengan aplikasi AI**.
 
 ## Membangun dari kode
 
