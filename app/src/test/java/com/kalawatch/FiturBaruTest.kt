@@ -168,4 +168,17 @@ class FiturBaruTest {
         assertEquals(27, c.suhu); assertEquals(32, c.hari[0].maks); assertEquals(1, c.perJam.size)
         assertTrue((0..120).all { Cuaca.kodeJam(it) in 0..18 })
     }
+
+    @Test fun alarm_hp_berikutnya_dan_simpan() {
+        // 25 Desember 2026 hari Jumat.
+        val kini = java.time.LocalDateTime.of(2026, 12, 25, 19, 0, 30)
+        fun a(j: Int, m: Int, hari: Int) = com.kalawatch.link.AlarmJam(1, j, m, true, hari)
+        val f = com.kalawatch.link.AlarmHp
+        assertEquals(java.time.LocalDateTime.of(2026, 12, 25, 19, 1), f.berikutnya(a(19, 1, 0), kini))
+        assertEquals(java.time.LocalDateTime.of(2026, 12, 26, 19, 0), f.berikutnya(a(19, 0, 0), kini))
+        assertEquals(java.time.LocalDateTime.of(2026, 12, 28, 6, 0), f.berikutnya(a(6, 0, 0b0011111), kini))
+        assertEquals(java.time.LocalDateTime.of(2027, 1, 1, 6, 0), f.berikutnya(a(6, 0, 0b0010000), kini))
+        val l = listOf(a(6, 0, 31), com.kalawatch.link.AlarmJam(2, 21, 5, false, 0))
+        assertEquals(l, f.urai(f.tulis(l))); assertTrue(f.urai("").isEmpty()); assertTrue(f.urai("1,99,0,1,0;rusak").isEmpty())
+    }
 }

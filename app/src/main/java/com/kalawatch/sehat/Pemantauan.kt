@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
  */
 object Pemantauan {
     /** [jedaDetak]: -1 mati, 0 pintar, selain itu menit. null = belum dibaca. */
-    data class Isi(val jedaDetak: Int? = null, val spo2: Int? = null, val stres: Boolean? = null)
+    data class Isi(val jedaDetak: Int? = null, val spo2: Int? = null, val stres: Boolean? = null, val spo2Bisa: Boolean? = null)
     val isi = MutableStateFlow(Isi())
     private var detakMentah: ByteArray? = null
     private var spo2Mentah: ByteArray? = null
@@ -27,7 +27,7 @@ object Pemantauan {
             val r = PbR(b)
             isi.value = isi.value.copy(jedaDetak = if ((r.int(1) ?: 0) != 0) -1 else r.int(2) ?: 0)
         }
-        s?.bytes(7)?.let { b -> spo2Mentah = b; isi.value = isi.value.copy(spo2 = PbR(b).int(2) ?: 0) }
+        s?.bytes(7)?.let { b -> spo2Mentah = b; isi.value = isi.value.copy(spo2 = PbR(b).int(2) ?: 0, spo2Bisa = (PbR(b).int(1) ?: 0) != 0) }
         s?.bytes(10)?.let { b -> stresMentah = b; isi.value = isi.value.copy(stres = (PbR(b).int(1) ?: 0) != 0) }
     }
 

@@ -103,7 +103,7 @@ fun DetailMetrik(m: Metrik, hari: LocalDate, kembali: () -> Unit) {
                 else -> {
                     if (d.titik.isEmpty()) Kosong(when (m) {
                         Metrik.DETAK -> "Belum ada data detak. Nyalakan pemantauan di tab Jam, Pemantauan kesehatan."
-                        Metrik.SPO2 -> "Belum ada data oksigen darah. Ukur dari jam, atau nyalakan pemantauan di tab Jam."
+                        Metrik.SPO2 -> "Belum ada data oksigen darah. Ukur dari jam, lalu sinkron."
                         else -> "Belum ada data stres. Nyalakan pemantauan di tab Jam, Pemantauan kesehatan."
                     }) else {
                         val n = d.titik.map { it.nilai }

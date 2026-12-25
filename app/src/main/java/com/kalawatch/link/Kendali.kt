@@ -20,7 +20,17 @@ object Alarm {
     val daftar = MutableStateFlow<List<AlarmJam>?>(null)
     val maks = MutableStateFlow(10)
 
-    fun muat() = Jam.kirim(Cmd.polos(TYPE, 0))
+    /** true = alarm disimpan di HP karena jam menolaknya. */
+    val diHp = MutableStateFlow(false)
+
+    fun muat() {
+        diHp.value = Setelan(Jam.konteks).alarmDiHp
+        if (diHp.value) pakaiHp()
+        // Tetap ditanyakan tiap kali tersambung: firmware baru bisa saja sudah mendukung.
+        Jam.kirim(Cmd.polos(TYPE, 0))
+    }
+
+    private fun pakaiHp() { maks.value = AlarmHp.MAKS; daftar.value = AlarmHp.daftar(Jam.konteks) }
 
     fun rincian(a: AlarmJam): PbW {
         val w = PbW().msg(2, PbW().uint(1, a.jam).uint(2, a.menit))
@@ -29,21 +39,26 @@ object Alarm {
     }
 
     fun simpan(a: AlarmJam) {
+        if (diHp.value) return AlarmHp.simpan(Jam.konteks, a)
         val s = if (a.id == 0) PbW().msg(2, rincian(a)) else PbW().msg(3, PbW().uint(1, a.id).msg(2, rincian(a)))
         Jam.kirim(PbW().uint(1, TYPE).uint(2, if (a.id == 0) 1 else 2).msg(19, s).toBytes())
         muatNanti()
     }
 
     fun hapus(id: Int) {
+        if (diHp.value) return AlarmHp.hapus(Jam.konteks, id)
         Jam.kirim(PbW().uint(1, TYPE).uint(2, 4).msg(19, PbW().msg(5, PbW().uint(1, id))).toBytes())
         muatNanti()
     }
 
     private fun muatNanti() { Handler(Looper.getMainLooper()).postDelayed({ muat() }, 700) }
 
-    fun terima(sub: Int, s: PbR?) {
+    fun terima(sub: Int, status: Int?, s: PbR?) {
         if (sub != 0) return
         val a = s?.msg(1)
+        val ditolak = a == null && (status ?: 0) != 0
+        Setelan(Jam.konteks).alarmDiHp = ditolak; diHp.value = ditolak
+        if (ditolak) { pakaiHp(); Jam.log("Jam tidak menerima alarm dari HP (status $status), alarm disimpan di HP"); return }
         a?.int(2)?.let { maks.value = it }
         daftar.value = a?.msgs(1).orEmpty().mapNotNull { x -> baca(x) }.sortedBy { it.jam * 60 + it.menit }
         Jam.log("Alarm di jam: ${daftar.value?.size}")

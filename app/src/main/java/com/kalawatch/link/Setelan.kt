@@ -40,6 +40,16 @@ class Setelan(ctx: Context) {
         get() = sp.getInt("target", 8000)
         set(v) = sp.edit().putInt("target", v).apply()
 
+    /** Kirim temuan kesehatan yang perlu dicek ke jam. */
+    var pengingatSehat: Boolean
+        get() = sp.getBoolean("pengingat_sehat", false)
+        set(v) = sp.edit().putBoolean("pengingat_sehat", v).apply()
+
+    /** Jam menolak alarm dari HP, jadi alarm disimpan di HP. */
+    var alarmDiHp: Boolean
+        get() = sp.getBoolean("alarm_hp", false)
+        set(v) = sp.edit().putBoolean("alarm_hp", v).apply()
+
     var sambungOtomatis: Boolean
         get() = sp.getBoolean("otomatis", true)
         set(v) = sp.edit().putBoolean("otomatis", v).apply()

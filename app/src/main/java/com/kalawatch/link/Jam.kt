@@ -125,13 +125,14 @@ object Jam : Jalur.Pendengar {
 
     override fun terima(perintah: ByteArray) {
         val m = runCatching { Masuk(perintah) }.getOrElse { log("Pesan tak terbaca: ${perintah.hex(32)}"); return }
+        if (jejakUji && (m.type == 17 || m.type == 8 && m.subtype > 4)) log("UJI terima ${perintah.hex(60)}")
         when (m.type) {
             Cmd.AUTH -> tanganiAuth(m)
             Cmd.SYSTEM -> tanganiSistem(m)
             Cmd.NOTIF -> tanganiNotif(m, perintah)
             Cmd.WF -> tanganiWatchface(m, perintah)
             com.kalawatch.sehat.Sinkron.SEHAT -> com.kalawatch.sehat.Sinkron.terima(m.subtype, PbR(perintah).msg(10))
-            Alarm.TYPE -> Alarm.terima(m.subtype, PbR(perintah).msg(19))
+            Alarm.TYPE -> Alarm.terima(m.subtype, m.status, PbR(perintah).msg(19))
             Musik.TYPE -> Musik.terima(m.subtype, PbR(perintah).msg(20))
             Cmd.CUACA -> if (m.subtype == 3 || m.subtype == 0) cuacaDiminta?.invoke()
             Cmd.UNGGAH -> { log("Unggah ${m.subtype}: ${perintah.hex(40)}"); tanganiUnggah(m) }
@@ -402,7 +403,11 @@ object Jam : Jalur.Pendengar {
     }
 
     // ---------------- perintah dari aplikasi ----------------
+    /** Catat pesan alarm dan sensor mentah; hanya dinyalakan UjiJam di versi debug. */
+    @Volatile internal var jejakUji = false
+
     fun kirim(perintah: ByteArray): Boolean {
+        if (jejakUji) log("UJI kirim ${perintah.hex(60)}")
         if (!siap) return false
         jalur?.kirim(perintah, auth = false)
         return true

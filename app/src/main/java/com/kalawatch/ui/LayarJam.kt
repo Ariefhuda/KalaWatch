@@ -222,6 +222,7 @@ private fun namaUlang(h: Int) = when (h) {
 private fun HalAlarm(kembali: () -> Unit) {
     val daftar by Alarm.daftar.collectAsState()
     val maks by Alarm.maks.collectAsState()
+    val diHp by Alarm.diHp.collectAsState()
     var ubah by remember { mutableStateOf<AlarmJam?>(null) }
     LaunchedEffect(Unit) { Alarm.muat() }
     val x = ubah
@@ -245,17 +246,18 @@ private fun HalAlarm(kembali: () -> Unit) {
                 }
             }
             Text(namaUlang(hari), fontSize = 13.sp, color = Redup)
-            BarisSakelar("Alarm pintar", cerdas, "Membangunkan sedikit lebih awal saat tidurmu sedang ringan.") { cerdas = it }
-            Tombol("Simpan ke jam") { Alarm.simpan(x.copy(jam = waktu.hour, menit = waktu.minute, hari = hari, cerdas = cerdas, nyala = true)); ubah = null }
+            if (!diHp) BarisSakelar("Alarm pintar", cerdas, "Membangunkan sedikit lebih awal saat tidurmu sedang ringan.") { cerdas = it }
+            Tombol(if (diHp) "Simpan alarm" else "Simpan ke jam") { Alarm.simpan(x.copy(jam = waktu.hour, menit = waktu.minute, hari = hari, cerdas = cerdas, nyala = true)); ubah = null }
             if (x.id != 0) TombolGaris("Hapus alarm", warna = Detak) { Alarm.hapus(x.id); ubah = null }
         }
         return
     }
     Halaman("Alarm", kembali) {
-        if (!PerluJam()) return@Halaman
+        if (!diHp && !PerluJam()) return@Halaman
         val d = daftar
         if (d == null) { Kosong("Membaca alarm dari jam…"); return@Halaman }
-        if (d.isEmpty()) Kosong("Belum ada alarm di jam.")
+        if (d.isEmpty()) Kosong(if (diHp) "Belum ada alarm." else "Belum ada alarm di jam.")
+        if (diHp) Text("Jam ini tidak menerima alarm dari HP, jadi alarm disimpan di HP dan menggetarkan jam selama satu menit. Kalau jam terputus, HP yang berbunyi. HP harus tetap menyala. Untuk bangun pagi yang penting, pasang juga alarm langsung di jamnya.", fontSize = 13.sp, color = Redup, lineHeight = 19.sp)
         Column {
             d.forEach { a ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 76.dp).clickable(role = Role.Button) { ubah = a }, verticalAlignment = Alignment.CenterVertically) {
@@ -268,7 +270,7 @@ private fun HalAlarm(kembali: () -> Unit) {
                 HorizontalDivider(color = Garis)
             }
         }
-        if (d.size < maks) Tombol("Tambah alarm") { ubah = AlarmJam(0, 6, 0, true, 0) } else Text("Jam sudah penuh, maksimal $maks alarm.", fontSize = 13.sp, color = Redup)
+        if (d.size < maks) Tombol("Tambah alarm") { ubah = AlarmJam(0, 6, 0, true, 0) } else Text("Sudah penuh, maksimal $maks alarm.", fontSize = 13.sp, color = Redup)
     }
 }
 
@@ -337,7 +339,8 @@ private fun HalKesehatan(kembali: () -> Unit) {
         JudulBagian("Detak jantung", Modifier.padding(top = 12.dp))
         Pilihan(listOf(-1 to "Mati", 30 to "30 mnt", 10 to "10 mnt", 1 to "1 mnt"), p.jedaDetak, bisa = p.jedaDetak != null) { Pemantauan.aturDetak(it) }
         Text("Makin sering diukur, makin cepat baterai jam habis.", fontSize = 13.sp, color = Redup)
-        BarisSakelar("Oksigen darah sepanjang hari", p.spo2 == 2, "Diukur otomatis saat kamu diam.", p.spo2 != null) { Pemantauan.aturSpo2(if (it) 2 else 0) }
+        if (p.spo2Bisa == false) Text("Oksigen darah tidak bisa diukur otomatis di jam ini. Ukur langsung dari jamnya, hasilnya ikut tersinkron.", fontSize = 13.sp, color = Redup, lineHeight = 19.sp)
+        else BarisSakelar("Oksigen darah sepanjang hari", p.spo2 == 2, "Diukur otomatis saat kamu diam.", p.spo2 != null) { Pemantauan.aturSpo2(if (it) 2 else 0) }
         BarisSakelar("Stres sepanjang hari", p.stres == true, "Dihitung dari variasi detak jantung.", p.stres != null) { Pemantauan.aturStres(it) }
     }
 }
