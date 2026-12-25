@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
                 var tab by rememberSaveable { mutableStateOf(Tab.HARI_INI) }
                 var hari by rememberSaveable { mutableStateOf(java.time.LocalDate.now()) }
                 var metrik by rememberSaveable { mutableStateOf<Metrik?>(null) }
+                var asisten by rememberSaveable { mutableStateOf(false) }
                 var lari by rememberSaveable { mutableStateOf<Long?>(null) }
                 tabDiminta?.let { tab = it; tabDiminta = null }
                 Box(Modifier.fillMaxSize().background(Malam)) {
@@ -76,9 +77,10 @@ class MainActivity : ComponentActivity() {
                                     (slideInHorizontally(tween(240)) { arah * it / 10 } + fadeIn(tween(240))) togetherWith fadeOut(tween(120))
                                 }, label = "tab") { t ->
                                     when (t) {
-                                        Tab.HARI_INI -> Crossfade(metrik, animationSpec = tween(200), label = "metrik") { m ->
-                                            if (m != null) DetailMetrik(m, hari) { metrik = null }
-                                            else Beranda(hari, { hari = it }, { metrik = it }, { lari = it; tab = Tab.OLAHRAGA }, { tab = Tab.JAM })
+                                        Tab.HARI_INI -> Crossfade(metrik to asisten, animationSpec = tween(200), label = "metrik") { (m, a) ->
+                                            if (a) LayarAsisten { asisten = false }
+                                            else if (m != null) DetailMetrik(m, hari) { metrik = null }
+                                            else Beranda(hari, { hari = it }, { metrik = it }, { lari = it; tab = Tab.OLAHRAGA }, { asisten = true }, { tab = Tab.JAM })
                                         }
                                         Tab.OLAHRAGA -> Olahraga(lari, { lari = it }) { bolehLokasi().also { if (!it) mintaSemuaIzin() } }
                                         Tab.ARAH -> MapScreen(vm)
@@ -86,7 +88,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
-                            NavBawah(tab) { if (it == tab) { metrik = null; lari = null }; tab = it }
+                            NavBawah(tab) { if (it == tab) { metrik = null; lari = null; asisten = false }; tab = it }
                         }
                     }
                 }
@@ -117,6 +119,9 @@ class MainActivity : ComponentActivity() {
             val galat = if (f.isFile) Jam.pasangWatchface(f.readBytes()) else "File $nama tidak ada"
             galat?.let { Jam.log(it) }
         }
+        if (i?.getBooleanExtra("uji_jam", false) == true) com.kalawatch.link.UjiJam.mulai(lifecycleScope)
+        if (i?.getBooleanExtra("jajaki", false) == true) com.kalawatch.link.UjiJam.jajaki(lifecycleScope)
+        if (i?.getBooleanExtra("uji_alarm", false) == true) com.kalawatch.link.UjiJam.alarmBunyi(lifecycleScope)
         if (i?.getBooleanExtra("daftar_wf", false) == true) Jam.mintaDaftarWatchface()
         // Hanya watchface buatan Kala (ID 1672100xx) yang boleh dihapus lewat perintah ini.
         i?.getStringExtra("hapus_wf")?.takeIf { it.matches(Regex("1672100\\d{2}")) }?.let { Jam.hapusWatchface(it) }
