@@ -1,0 +1,59 @@
+package com.kalawatch.link
+
+import android.content.Context
+
+/** Setelan koneksi jam. Disimpan lokal di HP, tidak dikirim ke mana pun. */
+class Setelan(ctx: Context) {
+    private val sp = ctx.getSharedPreferences("jam", Context.MODE_PRIVATE)
+
+    var alamat: String
+        get() = sp.getString("alamat", "") ?: ""
+        set(v) = sp.edit().putString("alamat", v).apply()
+
+    var namaJam: String
+        get() = sp.getString("nama", "") ?: ""
+        set(v) = sp.edit().putString("nama", v).apply()
+
+    var kunci: String
+        get() = sp.getString("kunci", "") ?: ""
+        set(v) = sp.edit().putString("kunci", v).apply()
+
+    var mode: Int
+        get() = sp.getInt("mode", MODE_OTOMATIS)
+        set(v) = sp.edit().putInt("mode", v).apply()
+
+    var teruskanNotif: Boolean
+        get() = sp.getBoolean("notif", true)
+        set(v) = sp.edit().putBoolean("notif", v).apply()
+
+    /** Paket yang notifikasinya tidak diteruskan. */
+    var dibisukan: Set<String>
+        get() = sp.getStringSet("bisu", emptySet()).orEmpty()
+        set(v) = sp.edit().putStringSet("bisu", v).apply()
+
+    /** Petunjuk belokan dari Google Maps diteruskan ke jam. */
+    var teruskanGoogleMaps: Boolean
+        get() = sp.getBoolean("gmaps", true)
+        set(v) = sp.edit().putBoolean("gmaps", v).apply()
+
+    var targetLangkah: Int
+        get() = sp.getInt("target", 8000)
+        set(v) = sp.edit().putInt("target", v).apply()
+
+    var sambungOtomatis: Boolean
+        get() = sp.getBoolean("otomatis", true)
+        set(v) = sp.edit().putBoolean("otomatis", v).apply()
+
+    /** Mode otomatis: jalur yang terakhir berhasil, dicoba duluan. */
+    var klasikBerhasil: Boolean
+        get() = sp.getBoolean("klasik_ok", false)
+        set(v) = sp.edit().putBoolean("klasik_ok", v).apply()
+
+    val lengkap get() = alamat.isNotBlank() && Sesi.parseKunci(kunci) != null
+
+    companion object {
+        const val MODE_OTOMATIS = 0
+        const val MODE_BLE = 1
+        const val MODE_KLASIK = 2
+    }
+}
