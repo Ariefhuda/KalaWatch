@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FaceProject DeviceType="7" Id="167234501">
+  <Screen Title="Kala Peta" Bitmap="pratinjau.png">
+    <Widget Shape="30" Name="peta" Bitmap="bg.png" X="0" Y="0" Width="390" Height="450" Alpha="255" Visible_Src="0" />
+    <Widget Shape="32" Name="jam" BitmapList="d0.png|d1.png|d2.png|d3.png|d4.png|d5.png|d6.png|d7.png|d8.png|d9.png" X="111" Y="24" Width="76" Height="72" Alpha="255" Visible_Src="0" Digits="2" Alignment="0" Value_Src="0811" Spacing="0" Blanking="0" />
+    <Widget Shape="30" Name="titik" Bitmap="titik.png" X="187" Y="24" Width="16" Height="72" Alpha="255" Visible_Src="0" />
+    <Widget Shape="32" Name="menit" BitmapList="d0.png|d1.png|d2.png|d3.png|d4.png|d5.png|d6.png|d7.png|d8.png|d9.png" X="203" Y="24" Width="76" Height="72" Alpha="255" Visible_Src="0" Digits="2" Alignment="0" Value_Src="1011" Spacing="0" Blanking="0" />
+  </Screen>
+</FaceProject>
