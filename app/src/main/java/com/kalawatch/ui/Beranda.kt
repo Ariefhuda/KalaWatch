@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -83,7 +84,7 @@ fun awalHari(d: LocalDate): Long = d.atStartOfDay(ZoneId.systemDefault()).toEpoc
 private data class IsiHari(val ringkas: RingkasHari, val menit: List<Menit>, val tidur: List<Tidur>, val lari: List<Lari>)
 
 @Composable
-fun Beranda(hari: LocalDate, ubahHari: (LocalDate) -> Unit, buka: (Metrik) -> Unit, bukaLari: (Long) -> Unit, keJam: () -> Unit) {
+fun Beranda(hari: LocalDate, ubahHari: (LocalDate) -> Unit, buka: (Metrik) -> Unit, bukaLari: (Long) -> Unit, bukaAsisten: () -> Unit, keJam: () -> Unit) {
     val ctx = LocalContext.current
     val k by Jam.keadaan.collectAsState()
     val sinkron by Sinkron.status.collectAsState()
@@ -104,7 +105,7 @@ fun Beranda(hari: LocalDate, ubahHari: (LocalDate) -> Unit, buka: (Metrik) -> Un
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState())) {
         val (ket, warna) = when (k.tahap) {
             Tahap.SIAP -> if (sinkron.berjalan) (if (sinkron.sisa > 0) "Mengambil ${sinkron.sisa} data" else "Sinkron…") to Emas
-                else "Jam tersambung" + (k.baterai?.let { ", $it%" } ?: "") to Tenang
+                else (k.baterai?.let { "Baterai $it%" } ?: "Tersambung") to Tenang
             Tahap.MENYAMBUNG, Tahap.AUTENTIKASI -> "Menyambung…" to Emas
             else -> "Jam terputus" to Redup
         }
@@ -138,6 +139,10 @@ fun Beranda(hari: LocalDate, ubahHari: (LocalDate) -> Unit, buka: (Metrik) -> Un
         Column(Modifier.padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 24.dp)) {
             if (k.tahap == Tahap.GAGAL || k.tahap == Tahap.MATI) BarisMetrik("Jam", if (k.tahap == Tahap.GAGAL) "Perlu diatur" else "Sambungkan", Emas, onClick = keJam)
             sinkron.galat?.let { Text(it, fontSize = 13.sp, color = Detak, modifier = Modifier.padding(vertical = 8.dp)) }
+            if (hari == hariIni) ingatHariSehat()?.let { h ->
+                val utama = com.kalawatch.sehat.Asisten.nilai(h, target, java.time.LocalTime.now().hour).firstOrNull()
+                BarisMenu(Icons.Filled.AutoAwesome, "Asisten kesehatan", utama?.judul) { bukaAsisten() }
+            }
             val r = d?.ringkas
             Baris("Detak jantung", r?.detakTerakhir?.toString(), "bpm", r?.detakMin?.let { "$it sampai ${r.detakMaks}" } ?: if (pantau.jedaDetak == -1) "Pemantauan mati di jam" else null, { buka(Metrik.DETAK) }) {
                 val n = d?.menit?.mapNotNull { it.detak }.orEmpty()

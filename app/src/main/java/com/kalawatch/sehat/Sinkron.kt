@@ -106,6 +106,7 @@ object Sinkron {
             Jam.log("Sinkron selesai: $baru file, $gagal gagal")
             status.value = Status(false, 0, System.currentTimeMillis(), if (gagal > 0) "$gagal file tidak terbaca" else null)
             Gudang.berubah()
+            Pengingat.periksa(Jam.konteks)
             return
         }
         minta(id)
