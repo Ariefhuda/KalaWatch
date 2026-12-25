@@ -1,0 +1,204 @@
+package com.kalawatch.nav
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import com.kalawatch.R
+import com.kalawatch.data.RoutingClient
+import com.kalawatch.geo.formatDurasi
+import com.kalawatch.geo.formatJarak
+import com.kalawatch.ui.MainActivity
+import com.kalawatch.watch.WatchNotifier
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * Navigasi yang tetap jalan walau layar mati atau HP di saku: membaca GPS tiap detik, menghitung
+ * kemajuan, mengirim petunjuk ke jam, dan menghitung ulang rute kalau keluar jalur.
+ */
+class NavService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private lateinit var jam: WatchNotifier
+    private lateinit var gps: LocationTracker
+    private var mesin: NavEngine? = null
+    private var aturan: AturanPeringatan? = null
+    private var selesai = false
+    private var statusTerakhir = 0L
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        jam = WatchNotifier(this)
+        gps = LocationTracker(this, 1_000, ::olah)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val ch = NotificationChannel(KANAL_STATUS, "Navigasi berjalan", NotificationManager.IMPORTANCE_LOW)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == AKSI_STOP) {
+            hentikan()
+            return START_NOT_STICKY
+        }
+        val sesi = NavRepository.sesi.value
+        if (sesi == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        ServiceCompat.startForeground(
+            this, ID_STATUS, status("Menuju ${sesi.namaTujuan}", "Menunggu GPS…"),
+            if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0,
+        )
+        pakaiRute(sesi)
+        gps.mulai()
+        return START_NOT_STICKY
+    }
+
+    private fun pakaiRute(sesi: Sesi) {
+        mesin = NavEngine(sesi.rute)
+        val p = Pengaturan(this)
+        aturan = AturanPeringatan(sesi.moda.ambang, p.hanyaDekat)
+        selesai = false
+    }
+
+    private fun olah(pos: Posisi) {
+        NavRepository.posisi.value = pos
+        val m = mesin ?: return
+        if (selesai || NavRepository.menghitungUlang.value) return
+        val k = m.perbarui(pos.titik, pos.akurasi)
+        NavRepository.kemajuan.value = k
+
+        when {
+            k.tiba -> {
+                selesai = true
+                jam.kirim("🏁 Tiba", "Sampai di ${NavRepository.sesi.value?.namaTujuan ?: "tujuan"}")
+                perbaruiStatus("Sudah tiba 🎉", "", paksa = true)
+                scope.launch { delay(4_000); hentikan() }
+            }
+            k.keluarJalur -> hitungUlang(pos)
+            else -> {
+                val peringatan = aturan?.periksa(k.langkahBerikut, k.jarakKeManuver) != null
+                perbaruiPetaJam(k, paksa = peringatan)
+                if (peringatan) jam.kirimManuver(
+                    k.manuver, k.jarakKeManuver,
+                    "Sisa ${formatJarak(k.sisaJarak)}, tiba ${java.text.SimpleDateFormat("HH.mm", java.util.Locale.ROOT).format(java.util.Date(System.currentTimeMillis() + (k.sisaDetik * 1000).toLong()))}",
+                )
+                perbaruiStatus(
+                    "${formatJarak(k.jarakKeManuver)} · ${kalimatLengkap(k.manuver)}",
+                    "Sisa ${formatJarak(k.sisaJarak)} · ${formatDurasi(k.sisaDetik)}",
+                )
+            }
+        }
+    }
+
+    private var petaPertama = true
+
+    /** Watchface peta: dipaksa saat ada peringatan belokan atau pertama kali, selain itu paling sering tiap 40 detik. */
+    private fun perbaruiPetaJam(k: Kemajuan, paksa: Boolean) {
+        if (!Pengaturan(this).petaWatchface) return
+        val sesi = NavRepository.sesi.value ?: return
+        val p = panahDari(k.manuver)
+        PetaJam.Isi(
+            rute = sesi.rute.titik,
+            posisi = k.titikDiRute,
+            arah = k.arahRute,
+            belokan = k.manuver.lokasi,
+            panah = if (Pengaturan(this).teksSaja) p.teks else p.emoji,
+            jarak = formatJarak(k.jarakKeManuver),
+            keterangan = kalimatLengkap(k.manuver),
+        ).let { com.kalawatch.link.WatchfaceNav.perbarui(this, it, paksa = paksa || petaPertama) }
+        petaPertama = false
+    }
+
+    private fun hitungUlang(pos: Posisi) {
+        val sesi = NavRepository.sesi.value ?: return
+        NavRepository.menghitungUlang.value = true
+        jam.kirim("⚠️ Keluar jalur", "Menghitung ulang rute…")
+        perbaruiStatus("Keluar jalur", "Menghitung ulang rute…", paksa = true)
+        scope.launch {
+            val baru = runCatching { RoutingClient.rute(pos.titik, sesi.tujuan, sesi.moda) }.getOrNull()
+            if (baru != null && NavRepository.sesi.value != null) {
+                val s = sesi.copy(rute = baru)
+                NavRepository.sesi.value = s
+                pakaiRute(s)
+            } else {
+                // Gagal (mis. sinyal hilang): coba lagi beberapa detik kemudian dengan rute lama.
+                delay(5_000)
+                mesin = NavEngine(sesi.rute)
+            }
+            NavRepository.menghitungUlang.value = false
+        }
+    }
+
+    private fun perbaruiStatus(judul: String, isi: String, paksa: Boolean = false) {
+        val kini = System.currentTimeMillis()
+        if (!paksa && kini - statusTerakhir < 3_000) return
+        statusTerakhir = kini
+        runCatching { NotificationManagerCompat.from(this).notify(ID_STATUS, status(judul, isi)) }
+    }
+
+    private fun status(judul: String, isi: String) = NotificationCompat.Builder(this, KANAL_STATUS)
+        .setSmallIcon(R.drawable.ic_nav)
+        .setContentTitle(judul)
+        .setContentText(isi)
+        .setOngoing(true)
+        .setOnlyAlertOnce(true)
+        .setSilent(true)
+        .setContentIntent(
+            PendingIntent.getActivity(
+                this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE,
+            ),
+        )
+        .addAction(
+            0, "Stop",
+            PendingIntent.getService(this, 1, Intent(this, NavService::class.java).setAction(AKSI_STOP), PendingIntent.FLAG_IMMUTABLE),
+        )
+        .build()
+
+    private fun hentikan() {
+        gps.berhenti()
+        jam.bersihkan()
+        if (!Rekam.aktif) com.kalawatch.link.WatchfaceNav.selesai()
+        NavRepository.sesi.value = null
+        NavRepository.kemajuan.value = null
+        NavRepository.menghitungUlang.value = false
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    override fun onDestroy() {
+        gps.berhenti()
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val KANAL_STATUS = "status_navigasi"
+        private const val ID_STATUS = 1
+        private const val AKSI_STOP = "com.kalawatch.STOP"
+
+        fun mulai(context: Context) =
+            ContextCompat.startForegroundService(context, Intent(context, NavService::class.java))
+
+        fun stop(context: Context) {
+            context.startService(Intent(context, NavService::class.java).setAction(AKSI_STOP))
+        }
+    }
+}
