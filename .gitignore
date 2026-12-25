@@ -1,0 +1,15 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+
+# Rahasia dan hasil build
+*.jks
+*.keystore
+keystore.properties
+*.apk
+*.aab
+*.db
+*.log
