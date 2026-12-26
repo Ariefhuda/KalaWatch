@@ -268,6 +268,45 @@ object Pengurai {
         }
     }
 
+    /**
+     * Rincian olahraga per detik. Susunannya dicocokkan dengan file asli Redmi Watch 3 firmware 1.1.40:
+     * detak tertinggi, jarak, dan langkahnya sama dengan ringkasan dari jam. Tiap jeda memulai bagian baru.
+     */
+    private class Susunan(
+        val peta: List<Int>, val kepala: Int, val jumlah: Int, val ukuran: Int, val detak: Int,
+        val jarak: Int = -1, val meter: Double = 1.0, val langkah: Int = -1,
+    )
+    private fun susunan(id: IdFile): Susunan? = when (id.sub to id.versi) {
+        0x08 to 1 -> Susunan(listOf(0xC0), 8, 0, 2, 0)
+        0x0E to 3 -> Susunan(listOf(0xE0), 9, 0, 5, 0)
+        0x16 to 2 -> Susunan(listOf(0xEC, 0xCC, 0xC0), 13, 4, 5, 1, jarak = 3, meter = 0.1, langkah = 0)
+        0x17 to 1 -> Susunan(listOf(0xCC, 0xCC), 13, 4, 4, 1, jarak = 3)
+        else -> null
+    }
+
+    /** Null = susunan file ini belum dikenal. */
+    fun rinciOlahraga(id: IdFile, data: ByteArray): List<DetikOlahraga>? {
+        val s = susunan(id) ?: return null
+        val b = isi(data)
+        // Bit teratas tiap nibble menandai kolom yang ada; kalau beda, ukuran barisnya juga beda.
+        if (b.remaining() < s.peta.size || s.peta.withIndex().any { (i, x) -> b.get(i).toInt() and 0x88 != x and 0x88 }) return null
+        var p = s.peta.size
+        val hasil = ArrayList<DetikOlahraga>()
+        while (b.limit() - p >= s.kepala) {
+            val n = b.getInt(p + s.jumlah); val mulai = b.getInt(p + s.jumlah + 4).toLong() and 0xffffffffL
+            if (n == 0) break
+            p += s.kepala
+            if (n < 0 || n.toLong() * s.ukuran > b.limit() - p || mulai < id.waktu - 60 || mulai > id.waktu + 48 * 3600) return null
+            for (i in 0 until n) {
+                val o = p + i * s.ukuran
+                fun u(k: Int) = b.get(o + k).toInt() and 0xff
+                hasil += DetikOlahraga(mulai + i, u(s.detak).takeIf { it > 0 }, if (s.jarak >= 0) u(s.jarak) * s.meter else null, if (s.langkah >= 0) u(s.langkah) and 0xf else null)
+            }
+            p += n * s.ukuran
+        }
+        return hasil
+    }
+
     fun gps(id: IdFile, data: ByteArray): List<TitikGps>? {
         val ukuran = when (id.versi) { 1 -> 12; 2 -> 18; 3 -> 26; else -> return null }
         val b = isi(data)

@@ -13,6 +13,8 @@ data class Lari(
     val id: Long, val mulai: Long, val selesai: Long, val jenis: String, val sumber: String,
     val jarakM: Double, val durasi: Long, val titik: List<TitikGps>,
     val kalori: Int = 0, val langkah: Int = 0, val detakRata: Int = 0, val detakMaks: Int = 0,
+    /** Hanya diisi saat menyimpan rekaman HP; untuk membaca pakai [Gudang.detikOlahraga]. */
+    val detik: List<DetikOlahraga> = emptyList(),
 ) {
     val rute: List<LatLon> get() = titik.map { LatLon(it.lat, it.lon) }
 }
@@ -24,16 +26,17 @@ data class RingkasHari(
 )
 
 /** Penyimpanan lokal. Semua data kesehatan hanya ada di HP ini. Panggil di luar thread utama. */
-class Gudang private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "kala.db", null, 2) {
+class Gudang private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "kala.db", null, 3) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE berkas(kunci TEXT PRIMARY KEY, waktu INTEGER, data BLOB, terurai INTEGER)")
         db.execSQL("CREATE TABLE menit(waktu INTEGER PRIMARY KEY, langkah INTEGER, kalori INTEGER, jarak INTEGER, detak INTEGER, spo2 INTEGER, stres INTEGER)")
         db.execSQL("CREATE TABLE ukur(waktu INTEGER, jenis INTEGER, nilai INTEGER, PRIMARY KEY(waktu, jenis))")
         db.execSQL("CREATE TABLE tidur(mulai INTEGER PRIMARY KEY, selesai INTEGER, total INTEGER, lelap INTEGER, ringan INTEGER, rem INTEGER, bangun INTEGER, tahap TEXT)")
-        db.execSQL("CREATE TABLE lari(id INTEGER PRIMARY KEY AUTOINCREMENT, mulai INTEGER, selesai INTEGER, jenis TEXT, sumber TEXT, jarak REAL, durasi INTEGER, titik TEXT, kalori INTEGER DEFAULT 0, langkah INTEGER DEFAULT 0, detak INTEGER DEFAULT 0, detakmaks INTEGER DEFAULT 0, UNIQUE(mulai, sumber))")
+        db.execSQL("CREATE TABLE lari(id INTEGER PRIMARY KEY AUTOINCREMENT, mulai INTEGER, selesai INTEGER, jenis TEXT, sumber TEXT, jarak REAL, durasi INTEGER, titik TEXT, kalori INTEGER DEFAULT 0, langkah INTEGER DEFAULT 0, detak INTEGER DEFAULT 0, detakmaks INTEGER DEFAULT 0, detik TEXT DEFAULT '', UNIQUE(mulai, sumber))")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, lama: Int, baru: Int) {
+        if (lama < 3) db.execSQL("ALTER TABLE lari ADD COLUMN detik TEXT DEFAULT ''")
         if (lama < 2) {
             listOf("kalori", "langkah", "detak", "detakmaks").forEach { db.execSQL("ALTER TABLE lari ADD COLUMN $it INTEGER DEFAULT 0") }
             // Olahraga dari jam diurai ulang dari file mentahnya.
@@ -117,11 +120,22 @@ class Gudang private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "kala.db"
         put("jarak", l.jarakM); put("durasi", l.durasi)
         put("titik", l.titik.joinToString(";") { "${it.waktu},${it.lat},${it.lon}" })
         put("kalori", l.kalori); put("langkah", l.langkah); put("detak", l.detakRata); put("detakmaks", l.detakMaks)
+        put("detik", l.detik.joinToString(";") { "${it.waktu},${it.detak ?: 0}" })
     }, SQLiteDatabase.CONFLICT_REPLACE)
 
     fun tambahLari(l: Lari): Long = simpanLari(writableDatabase, l)
     fun hapusRekaman(mulai: Long) { writableDatabase.delete("lari", "mulai=? AND sumber='hp'", arrayOf("$mulai")) }
     fun hapusLari(id: Long) { writableDatabase.delete("lari", "id=?", arrayOf("$id")) }
+
+    /** Detak per detik: dari file jam, atau dari rekaman HP. Kosong kalau tidak ada. */
+    fun detikOlahraga(l: Lari): List<DetikOlahraga> {
+        if (l.sumber != "jam") return readableDatabase.rawQuery("SELECT detik FROM lari WHERE mulai=? AND sumber=?", arrayOf("${l.mulai}", l.sumber)).semua { it.getString(0).orEmpty() }
+            .firstOrNull().orEmpty().split(';').mapNotNull { s -> s.split(',').takeIf { it.size == 2 }?.let { DetikOlahraga(it[0].toLong(), it[1].toInt().takeIf { n -> n > 0 }) } }
+        return readableDatabase.rawQuery("SELECT data FROM berkas WHERE waktu=?", arrayOf("${l.mulai}")).semua { it.getBlob(0) }.firstNotNullOfOrNull { d ->
+            val id = IdFile.baca(d)
+            if (id.olahraga && id.detail == IdFile.RINCI) Pengurai.rinciOlahraga(id, d)?.takeIf { it.isNotEmpty() } else null
+        }.orEmpty()
+    }
 
     fun daftarLari(): List<Lari> = readableDatabase.rawQuery("SELECT $KOLOM FROM lari ORDER BY mulai DESC LIMIT 200", null).semua { bacaLari(it) }
 
