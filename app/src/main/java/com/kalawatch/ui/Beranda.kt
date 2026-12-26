@@ -141,7 +141,7 @@ fun Beranda(hari: LocalDate, ubahHari: (LocalDate) -> Unit, buka: (Metrik) -> Un
             sinkron.galat?.let { Text(it, fontSize = 13.sp, color = Detak, modifier = Modifier.padding(vertical = 8.dp)) }
             if (hari == hariIni) ingatHariSehat()?.let { h ->
                 val utama = com.kalawatch.sehat.Asisten.nilai(h, target, java.time.LocalTime.now().hour).firstOrNull()
-                BarisMenu(Icons.Filled.AutoAwesome, "Asisten kesehatan", utama?.judul) { bukaAsisten() }
+                BarisMenu(Icons.Filled.AutoAwesome, "Asisten kesehatan", com.kalawatch.sehat.Kesiapan.hitung(h)?.let { "Kesiapan ${it.skor} dari 100, ${it.judul.lowercase()}" } ?: utama?.judul) { bukaAsisten() }
             }
             val r = d?.ringkas
             Baris("Detak jantung", r?.detakTerakhir?.toString(), "bpm", r?.detakMin?.let { "$it sampai ${r.detakMaks}" } ?: if (pantau.jedaDetak == -1) "Pemantauan mati di jam" else null, { buka(Metrik.DETAK) }) {

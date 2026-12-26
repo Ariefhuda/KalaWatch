@@ -61,12 +61,13 @@ import java.time.LocalTime
 private fun warna(t: Tingkat): Color = when (t) { Tingkat.PERHATIAN -> Detak; Tingkat.SARAN -> Emas; Tingkat.BAIK -> Tenang; Tingkat.INFO -> Redup }
 private fun nama(t: Tingkat) = when (t) { Tingkat.PERHATIAN -> "Perlu dicek"; Tingkat.SARAN -> "Saran"; Tingkat.BAIK -> "Baik"; Tingkat.INFO -> "Info" }
 
-/** Data 15 hari terakhir, dimuat ulang tiap ada sinkron. */
+/** Data dua bulan terakhir, dimuat ulang tiap ada sinkron. */
 @Composable
 fun ingatHariSehat(): List<HariSehat>? {
     val ctx = LocalContext.current
     val versi by Gudang.versi.collectAsState()
-    val h by produceState<List<HariSehat>?>(null, versi) { value = withContext(Dispatchers.IO) { Asisten.muat(Gudang.ambil(ctx)) } }
+    // Umur mengubah zona detak, jadi beban latihannya dihitung ulang.
+    val h by produceState<List<HariSehat>?>(null, versi) { value = withContext(Dispatchers.IO) { Asisten.muat(Gudang.ambil(ctx), Setelan(ctx).umur) } }
     return h
 }
 
@@ -81,6 +82,8 @@ fun LayarAsisten(kembali: () -> Unit) {
     var ditanya by rememberSaveable { mutableStateOf<String?>(null) }
     var pengingat by remember { mutableStateOf(set.pengingatSehat) }
     var bagikan by remember { mutableStateOf(false) }
+    var pagi by remember { mutableStateOf(set.kabarPagi) }
+    var umur by remember { mutableStateOf(set.umur.takeIf { it > 0 }?.toString().orEmpty()) }
     val jam = LocalTime.now().hour
 
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding().verticalScroll(rememberScrollState())) {
@@ -96,7 +99,7 @@ fun LayarAsisten(kembali: () -> Unit) {
                 colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Emas, unfocusedBorderColor = Color(0xFF34322E), cursorColor = Emas, focusedTextColor = Siang, unfocusedTextColor = Siang),
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Gimana kondisiku?", "Boleh lari hari ini?", "Tidurku cukup?", "Oksigen darahku?").forEach { q ->
+                listOf("Gimana kondisiku?", "Kesiapanku?", "Boleh lari hari ini?", "Tidurku cukup?", "Oksigen darahku?").forEach { q ->
                     SuggestionChip({ kirim(q) }, { Text(q, color = Siang, fontSize = 14.sp) })
                 }
             }
@@ -106,8 +109,19 @@ fun LayarAsisten(kembali: () -> Unit) {
                     Text(Asisten.jawab(q, h, set.targetLangkah, jam), fontSize = 16.sp, color = Siang, lineHeight = 23.sp)
                 }
             }
+            BagianKesiapan(h)
             JudulBagian("Temuan hari ini")
             Column { Asisten.nilai(h, set.targetLangkah, jam).forEach { BarisTemuan(it) } }
+            BagianPola(h)
+            BagianLaporan(h)
+            JudulBagian("Pengaturan")
+            OutlinedTextField(
+                umur, { umur = it.filter(Char::isDigit).take(3); val n = umur.toIntOrNull() ?: 0; if (n == 0 || n in 10..100) { set.umur = n; Gudang.berubah() } }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(20.dp),
+                label = { Text("Umur") }, supportingText = { Text("Untuk menghitung zona detak. Hanya disimpan di HP ini.", color = Redup) },
+                keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { fokus.clearFocus() }),
+                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Emas, unfocusedBorderColor = Color(0xFF34322E), cursorColor = Emas, focusedTextColor = Siang, unfocusedTextColor = Siang, focusedLabelColor = Emas, unfocusedLabelColor = Redup),
+            )
+            BarisSakelar("Kesiapan tiap pagi", pagi, "Skor kesiapan muncul di jam sekali sehari, setelah kamu bangun dan datanya tersinkron.") { pagi = it; set.kabarPagi = it }
             BarisSakelar("Ingatkan lewat jam", pengingat, "Jam bergetar kalau ada angka yang perlu dicek, paling banyak sekali sehari untuk tiap jenis.") { pengingat = it; set.pengingatSehat = it }
             TombolGaris("Bahas dengan aplikasi AI") { bagikan = true }
             Text("Asisten ini membandingkan angka dengan kebiasaanmu sendiri, langsung di HP tanpa internet. ${Asisten.BATAS}", fontSize = 13.sp, color = Redup, lineHeight = 19.sp)

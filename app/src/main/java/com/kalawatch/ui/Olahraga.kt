@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Sports
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -82,6 +83,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import kotlin.math.cos
 
+/** Bisa diisi dulu oleh pintasan sebelum layarnya dibuka. */
+internal val jenisDipilih = mutableStateOf(JenisOlahraga.LARI)
+
 @Composable
 fun Olahraga(dibuka: Long?, buka: (Long?) -> Unit, bolehLokasi: () -> Boolean) {
     val ctx = LocalContext.current
@@ -100,7 +104,10 @@ fun Olahraga(dibuka: Long?, buka: (Long?) -> Unit, bolehLokasi: () -> Boolean) {
 private fun DaftarLari(daftar: List<Lari>?, buka: (Long?) -> Unit, bolehLokasi: () -> Boolean) {
     val ctx = LocalContext.current
     val jam by Jam.keadaan.collectAsState()
-    var jenis by rememberSaveable { mutableStateOf(JenisOlahraga.LARI) }
+    var jenis by jenisDipilih
+    var aturPelatih by remember { mutableStateOf(false) }
+    if (aturPelatih) { AturPelatih { aturPelatih = false }; return }
+    val set = remember { com.kalawatch.link.Setelan(ctx) }
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding()) {
         item {
             Kepala("Olahraga", daftar?.let { "${it.size} tercatat" } ?: "")
@@ -108,10 +115,11 @@ private fun DaftarLari(daftar: List<Lari>?, buka: (Long?) -> Unit, bolehLokasi: 
                 Pilihan(JenisOlahraga.entries.map { it to it.label }, jenis) { jenis = it }
                 Tombol("Mulai ${jenis.label.lowercase()}") { if (bolehLokasi()) RekamService.mulai(ctx, jenis) }
                 Text(
-                    if (jam.tahap == Tahap.SIAP) "Jejakmu tampil sebagai peta di layar jam, diperbarui sekitar tiap 30 detik."
+                    if (jam.tahap == Tahap.SIAP) "Jejakmu tampil sebagai peta di layar jam, diperbarui tiap beberapa detik."
                     else "Jam belum tersambung. Olahraga tetap direkam di HP, tapi tanpa peta di jam dan tanpa detak.",
                     fontSize = 13.sp, color = Redup, lineHeight = 19.sp,
                 )
+                BarisMenu(Icons.Filled.Sports, "Pelatih", ketPelatih(set)) { aturPelatih = true }
                 JudulBagian("Riwayat", Modifier.padding(top = 12.dp))
                 if (daftar?.isEmpty() == true) Kosong("Belum ada olahraga. Mulai dari sini, atau rekam di jam lalu sinkron.")
             }
@@ -165,6 +173,7 @@ private fun LayarRekam(r: Rekaman) {
         }
         Column(Modifier.fillMaxWidth().background(Malam).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             AngkaBesar(formatKm(r.jarakM), "km", r.jenis.label + if (r.jeda) ", dijeda" else "")
+            r.aba?.let { Text(it, Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Emas).padding(horizontal = 16.dp, vertical = 10.dp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Malam) }
             Row {
                 Angka("Waktu", formatWaktu(r.durasiMs / 1000), Modifier.weight(1f))
                 Angka("Pace", formatPace(r.pace), Modifier.weight(1f), satuan = "/km")
@@ -198,7 +207,7 @@ private fun DetailLari(l: Lari, kembali: () -> Unit) {
     LaunchedEffect(kendali.map) { if (l.titik.size >= 2) kendali.lihatRute(rute, (28 * padat).toInt(), (28 * padat).toInt(), (28 * padat).toInt()) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         KepalaKembali(l.jenis, kembali) {
-            if (l.titik.size >= 2) IconButton({ bagikanGpx(ctx, l) }) { Icon(Icons.Filled.Share, "Bagikan GPX", tint = Siang) }
+            if (l.titik.size >= 2) IconButton({ lingkup.launch { bagikanGpx(ctx, l) } }) { Icon(Icons.Filled.Share, "Bagikan GPX", tint = Siang) }
             IconButton({ hapus = true }) { Icon(Icons.Filled.Delete, "Hapus", tint = Siang) }
         }
         Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -233,7 +242,8 @@ private fun DetailLari(l: Lari, kembali: () -> Unit) {
                         }
                     }
                 }
-                if (l.titik.size >= 2) TombolGaris("Bagikan GPX (Strava, Garmin, dll.)") { bagikanGpx(ctx, l) }
+                AnalisisDetak(l)
+                if (l.titik.size >= 2) TombolGaris("Bagikan GPX (Strava, Garmin, dll.)") { lingkup.launch { bagikanGpx(ctx, l) } }
                 else if (l.jarakM > 0) Text("Jam tidak mengirim jalur GPS untuk olahraga ini.", fontSize = 13.sp, color = Redup)
             }
         }
@@ -249,9 +259,9 @@ private fun DetailLari(l: Lari, kembali: () -> Unit) {
     )
 }
 
-private fun bagikanGpx(ctx: Context, l: Lari) {
+private suspend fun bagikanGpx(ctx: Context, l: Lari) {
     val f = File(ctx.cacheDir, "gpx").apply { mkdirs() }.resolve("kala-${SimpleDateFormat("yyyyMMdd-HHmm", ID_LOKAL).format(Date(l.mulai * 1000))}.gpx")
-    f.writeText(gpx(l))
+    withContext(Dispatchers.IO) { f.writeText(gpx(l, Gudang.ambil(ctx).detikOlahraga(l))) }
     val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.berkas", f)
     ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("application/gpx+xml").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Bagikan GPX"))
 }

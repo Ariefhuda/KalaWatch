@@ -1,3 +1,4 @@
 <paths>
     <cache-path name="gpx" path="gpx/" />
+    <cache-path name="csv" path="csv/" />
 </paths>
