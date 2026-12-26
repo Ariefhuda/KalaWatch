@@ -104,6 +104,7 @@ fun NeonMap(
     onTempat: (com.kalawatch.data.Tempat) -> Unit = {},
     lapisan: Lapisan = Lapisan(),
     akurasi: Float? = null,
+    zoomNavigasi: Double = 17.3,
     onTekanLama: (LatLon) -> Unit,
 ) {
     val context = LocalContext.current
@@ -130,10 +131,9 @@ fun NeonMap(
     DisposableEffect(lifecycle, mapView) {
         val pengamat = LifecycleEventObserver { _, e ->
             when (e) {
-                Lifecycle.Event.ON_START -> mapView.onStart()
-                Lifecycle.Event.ON_RESUME -> mapView.onResume()
-                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
-                Lifecycle.Event.ON_STOP -> mapView.onStop()
+                // Saat mengambang, activity dijeda tapi petanya masih terlihat. Jadi peta baru dijeda di ON_STOP.
+                Lifecycle.Event.ON_START -> { mapView.onStart(); mapView.onResume() }
+                Lifecycle.Event.ON_STOP -> { mapView.onPause(); mapView.onStop() }
                 else -> Unit
             }
         }
@@ -262,7 +262,7 @@ fun NeonMap(
         val b = CameraPosition.Builder().target(LatLng(p.lat, p.lon))
         val kamera = when {
             // Mode jalan: miring 3D, peta berputar searah perjalanan, posisi agak ke bawah layar.
-            navigasi -> b.zoom(17.3).tilt(58.0).bearing(arah.toDouble()).padding(0.0, mapView.height * 0.45, 0.0, 0.0)
+            navigasi -> b.zoom(zoomNavigasi).tilt(58.0).bearing(arah.toDouble()).padding(0.0, mapView.height * 0.45, 0.0, 0.0)
             kendali.searah -> b.zoom(maxOf(17.0, if (sudahTerbang) m.cameraPosition.zoom else 17.0)).tilt(60.0).bearing(arah.toDouble()).padding(0.0, mapView.height * 0.2, 0.0, 0.0)
             else -> b.zoom(if (sudahTerbang) maxOf(m.cameraPosition.zoom, 14.0) else 16.2).tilt(45.0).bearing(0.0).padding(0.0, 0.0, 0.0, 0.0)
         }.build()

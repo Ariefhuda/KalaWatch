@@ -1,3 +1,12 @@
 <resources>
     <string name="app_name">Kala Watch</string>
+    <string name="petak_nama">Kala Watch</string>
+    <string name="widget_nama">Hari ini</string>
+    <string name="widget_ket">Langkah, detak, tidur, dan baterai jam</string>
+    <string name="pintasan_arah">Cari arah</string>
+    <string name="pintasan_arah_panjang">Buka peta dan cari arah</string>
+    <string name="pintasan_lari">Mau lari</string>
+    <string name="pintasan_lari_panjang">Siapkan rekaman lari</string>
+    <string name="pintasan_asisten">Kesiapan</string>
+    <string name="pintasan_asisten_panjang">Lihat kesiapan hari ini</string>
 </resources>

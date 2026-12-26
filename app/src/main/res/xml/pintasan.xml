@@ -1,0 +1,20 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="arah" android:enabled="true" android:icon="@drawable/pin_arah"
+        android:shortcutShortLabel="@string/pintasan_arah" android:shortcutLongLabel="@string/pintasan_arah_panjang">
+        <intent android:action="com.kalawatch.BUKA" android:targetPackage="com.kalawatch" android:targetClass="com.kalawatch.ui.MainActivity">
+            <extra android:name="layar" android:value="arah" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="lari" android:enabled="true" android:icon="@drawable/pin_lari"
+        android:shortcutShortLabel="@string/pintasan_lari" android:shortcutLongLabel="@string/pintasan_lari_panjang">
+        <intent android:action="com.kalawatch.BUKA" android:targetPackage="com.kalawatch" android:targetClass="com.kalawatch.ui.MainActivity">
+            <extra android:name="layar" android:value="lari" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="asisten" android:enabled="true" android:icon="@drawable/pin_asisten"
+        android:shortcutShortLabel="@string/pintasan_asisten" android:shortcutLongLabel="@string/pintasan_asisten_panjang">
+        <intent android:action="com.kalawatch.BUKA" android:targetPackage="com.kalawatch" android:targetClass="com.kalawatch.ui.MainActivity">
+            <extra android:name="layar" android:value="asisten" />
+        </intent>
+    </shortcut>
+</shortcuts>

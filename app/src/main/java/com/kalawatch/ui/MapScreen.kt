@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -215,7 +217,7 @@ fun MapScreen(vm: MainViewModel) {
     if (bukaPengaturan) LembarPengaturan(vm) { bukaPengaturan = false }
 }
 
-private fun com.kalawatch.nav.Pengaturan.lapisan() = Lapisan(petaTerang, gedung3d, kunciMacet.takeIf { macet && it.isNotEmpty() })
+internal fun com.kalawatch.nav.Pengaturan.lapisan() = Lapisan(petaTerang, gedung3d, kunciMacet.takeIf { macet && it.isNotEmpty() })
 
 /** Sumber peta di kiri, tombol peta di kanan. Selalu di atas panel, jadi tidak saling menutupi. */
 @Composable
@@ -468,11 +470,14 @@ private fun LembarPengaturan(vm: MainViewModel, onTutup: () -> Unit) {
     var peta by remember { mutableStateOf(p.petaWatchface) }
     var dekat by remember { mutableStateOf(p.hanyaDekat) }
     var teks by remember { mutableStateOf(p.teksSaja) }
+    var apung by remember { mutableStateOf(p.petaMengambang) }
+    val set = remember { com.kalawatch.link.Setelan(context) }
+    var getar by remember { mutableStateOf(set.getarArah) }
 
     ModalBottomSheet(onDismissRequest = onTutup, containerColor = Latar) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
             Text(
-                "Pengaturan jam", fontWeight = FontWeight.Black, fontSize = 22.sp,
+                "Pengaturan navigasi", fontWeight = FontWeight.Black, fontSize = 22.sp,
                 style = androidx.compose.ui.text.TextStyle(brush = Brush.linearGradient(listOf(Neon, Magenta))),
             )
             Text(
@@ -482,6 +487,13 @@ private fun LembarPengaturan(vm: MainViewModel, onTutup: () -> Unit) {
             Spacer(Modifier.height(14.dp))
             Saklar("Kirim petunjuk ke jam", "Jam bergetar menjelang belokan", kirim) { kirim = it; p.kirimKeJam = it }
             Saklar("Peta 3D di layar jam", "Tampilan jam jadi peta saat layar peta ini terbuka dan selama navigasi. Saat navigasi getar cukup sekali sebelum belok, supaya peta tidak tertutup", peta) { peta = it; p.petaWatchface = it }
+            Saklar("Getar beda kiri dan kanan", "Percobaan. Kiri satu getar panjang, kanan dua getar pendek, memakai getar cari jam. Coba dulu di bawah", getar) { getar = it; set.getarArah = it }
+            if (getar) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                fun coba(x: com.kalawatch.link.Getar.Pola) { if (!com.kalawatch.link.Getar.kirim(x)) Toast.makeText(context, "Jam belum tersambung", Toast.LENGTH_SHORT).show() }
+                OutlinedButton(onClick = { coba(com.kalawatch.link.Getar.Pola.KIRI) }, Modifier.weight(1f)) { Text("Coba kiri", color = Teks) }
+                OutlinedButton(onClick = { coba(com.kalawatch.link.Getar.Pola.KANAN) }, Modifier.weight(1f)) { Text("Coba kanan", color = Teks) }
+            }
+            Saklar("Peta mengambang", "Tekan tombol beranda saat navigasi atau merekam, petanya mengecil dan tetap terlihat di atas aplikasi lain", apung) { apung = it; p.petaMengambang = it }
             Saklar("Hanya saat belokan dekat", "Jam bergetar sekali, tepat sebelum belok", dekat) { dekat = it; p.hanyaDekat = it }
             Saklar("Tanpa emoji", "Pakai kalau panah tampil sebagai kotak di jam", teks) { teks = it; p.teksSaja = it }
             Spacer(Modifier.height(12.dp))

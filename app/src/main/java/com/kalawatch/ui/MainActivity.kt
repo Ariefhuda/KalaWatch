@@ -33,6 +33,7 @@ import com.kalawatch.link.LayananJam
 import com.kalawatch.link.Setelan
 import com.kalawatch.nav.LocationTracker
 import com.kalawatch.nav.NavRepository
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -40,6 +41,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var gps: LocationTracker
     private var lokasiDisimpan = 0L
     private var tabDiminta by mutableStateOf<Tab?>(null)
+    private var asistenDiminta by mutableStateOf(false)
+    private var mengambang by mutableStateOf(false)
 
     private val mintaIzin = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (bolehLokasi()) gps.mulai()
@@ -59,6 +62,11 @@ class MainActivity : ComponentActivity() {
         }
         mintaSemuaIzin()
         tanganiIntent(intent)
+        // Android 12 ke atas mengecilkan aplikasi sendiri, asalkan diberi tahu lebih dulu kapan boleh.
+        if (Build.VERSION.SDK_INT >= 31) lifecycleScope.launch {
+            kotlinx.coroutines.flow.combine(NavRepository.sesi, com.kalawatch.nav.Rekam.kini) { a, b -> a != null || b != null }
+                .distinctUntilChanged().collect { runCatching { setPictureInPictureParams(ukuranApung()) } }
+        }
 
         setContent {
             KalaTheme {
@@ -69,6 +77,8 @@ class MainActivity : ComponentActivity() {
                 var asisten by rememberSaveable { mutableStateOf(false) }
                 var lari by rememberSaveable { mutableStateOf<Long?>(null) }
                 tabDiminta?.let { tab = it; tabDiminta = null }
+                if (asistenDiminta) { asisten = true; metrik = null; asistenDiminta = false }
+                if (mengambang) { LayarMengambang(); return@KalaTheme }
                 Box(Modifier.fillMaxSize().background(Malam)) {
                     if (pembuka) {
                         Pembuka { pembuka = false }
@@ -100,6 +110,29 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun bolehMengambang() = (NavRepository.sesi.value != null || com.kalawatch.nav.Rekam.aktif) &&
+        com.kalawatch.nav.Pengaturan(this).petaMengambang && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    private fun ukuranApung() = android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(3, 4))
+        .apply { if (Build.VERSION.SDK_INT >= 31) setAutoEnterEnabled(bolehMengambang()) }.build()
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT < 31 && bolehMengambang()) runCatching { enterPictureInPictureMode(ukuranApung()) }
+            .onFailure { Jam.log("Peta mengambang tidak bisa dibuka: ${it.javaClass.simpleName}") }
+    }
+
+    override fun onPictureInPictureModeChanged(aktif: Boolean, konfigurasi: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(aktif, konfigurasi)
+        mengambang = aktif
+    }
+
+    override fun onPause() {
+        // Sakelarnya bisa saja baru diubah.
+        if (Build.VERSION.SDK_INT >= 31) runCatching { setPictureInPictureParams(ukuranApung()) }
+        super.onPause()
+    }
+
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         tanganiIntent(intent)
@@ -113,6 +146,13 @@ class MainActivity : ComponentActivity() {
             else -> null
         }
         if (teks != null) { tabDiminta = Tab.ARAH; vm.bukaTautan(teks.take(4000)); i?.action = null }
+        if (i?.action == Pintasan.BUKA) when (i.getStringExtra(Pintasan.LAYAR)) {
+            "arah" -> tabDiminta = Tab.ARAH
+            "olahraga" -> tabDiminta = Tab.OLAHRAGA
+            "lari" -> { jenisDipilih.value = com.kalawatch.nav.JenisOlahraga.LARI; tabDiminta = Tab.OLAHRAGA }
+            "asisten" -> { tabDiminta = Tab.HARI_INI; asistenDiminta = true }
+            "hari_ini" -> tabDiminta = Tab.HARI_INI
+        }
         // Perintah uji lewat adb hanya ada di versi debug: activity ini bisa dipanggil aplikasi lain.
         if (!com.kalawatch.BuildConfig.DEBUG) return
         i?.getStringExtra("tab")?.let { n -> tabDiminta = Tab.entries.firstOrNull { it.name == n } }
@@ -140,6 +180,17 @@ class MainActivity : ComponentActivity() {
             java.io.File(getExternalFilesDir(null), "lari.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
             Jam.log("Pratinjau lari tersimpan")
         }
+        if (i?.getBooleanExtra("uji_ekspor", false) == true) lifecycleScope.launch { eksporCsv(this@MainActivity); Jam.log("Ekspor selesai") }
+        if (i?.getBooleanExtra("pratinjau_widget", false) == true) lifecycleScope.launch {
+            val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { WidgetHari.tampilan(applicationContext) }
+            val d = resources.displayMetrics.density; val w = (320 * d).toInt(); val h = (130 * d).toInt()
+            val v = r.apply(this@MainActivity, android.widget.FrameLayout(this@MainActivity))
+            v.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY))
+            v.layout(0, 0, w, h)
+            val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888); v.draw(android.graphics.Canvas(b))
+            java.io.File(getExternalFilesDir(null), "widget.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            Jam.log("Pratinjau widget tersimpan")
+        }
         if (i?.getBooleanExtra("wf_selesai", false) == true) com.kalawatch.link.WatchfaceNav.selesai()
     }
 
@@ -156,6 +207,8 @@ class MainActivity : ComponentActivity() {
             if (!kirim) {
                 val b = com.kalawatch.nav.PetaJam.gambar(this@MainActivity, com.kalawatch.nav.isiPetaJam(rute, mesin.perbarui(rute.titik.first()), false, 0.0, 0))
                 java.io.File(getExternalFilesDir(null), "pratinjau.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                com.kalawatch.nav.PetaJam.gambarLebar(this@MainActivity, com.kalawatch.nav.isiPetaJam(rute, mesin.perbarui(titikPadaJarak(rute.titik, 150.0)), false, 0.0, 0))
+                    ?.let { l -> java.io.File(getExternalFilesDir(null), "notif.png").outputStream().use { l.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
                 Jam.log("Pratinjau peta tersimpan")
                 return@launch
             }
