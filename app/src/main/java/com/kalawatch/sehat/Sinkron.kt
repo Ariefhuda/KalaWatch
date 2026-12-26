@@ -107,6 +107,7 @@ object Sinkron {
             status.value = Status(false, 0, System.currentTimeMillis(), if (gagal > 0) "$gagal file tidak terbaca" else null)
             Gudang.berubah()
             Pengingat.periksa(Jam.konteks)
+            Thread { com.kalawatch.ui.WidgetHari.perbarui(Jam.konteks) }.start()
             return
         }
         minta(id)

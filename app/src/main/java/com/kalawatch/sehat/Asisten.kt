@@ -20,7 +20,11 @@ data class HariSehat(
     val lelapMenit: Int? = null,
     val olahragaMenit: Int = 0,
     val detakTinggiDiam: Int = 0,
-)
+    /** Beban latihan dari detak per detik, lihat [Latihan]. */
+    val beban: Int = 0,
+) {
+    val terisi get() = langkah > 0 || detakRata != null || tidurMenit != null || olahragaMenit > 0
+}
 
 enum class Tingkat { PERHATIAN, SARAN, BAIK, INFO }
 
@@ -35,14 +39,19 @@ object Asisten {
     const val BATAS = "Angka dari jam adalah perkiraan sensor, bukan hasil alat medis, dan asisten ini tidak mendiagnosis."
     private const val MIN_KEBIASAAN = 5
 
-    fun muat(g: Gudang, sampai: LocalDate = LocalDate.now(), jumlah: Int = 15): List<HariSehat> {
+    /** Cukup panjang untuk laporan dua minggu dan pencarian pola. */
+    const val HARI = 61
+
+    fun muat(g: Gudang, umur: Int = 0, sampai: LocalDate = LocalDate.now(), jumlah: Int = HARI): List<HariSehat> {
         val z = ZoneId.systemDefault()
         val lari = g.daftarLari()
+        val maks = Latihan.detakMaks(umur, lari.maxOfOrNull { it.detakMaks } ?: 0)
         return (jumlah - 1L downTo 0L).map { n ->
             val d = sampai.minusDays(n)
             val a = d.atStartOfDay(z).toEpochSecond(); val b = d.plusDays(1).atStartOfDay(z).toEpochSecond()
             ringkas(d, g.menit(a, b), g.ukur(Ukur.DETAK, a, b), g.ukur(Ukur.SPO2, a, b), g.ukur(Ukur.STRES, a, b),
                 g.tidurSelesaiAntara(a, b), lari.filter { it.mulai in a until b })
+                .let { h -> h.copy(beban = lari.filter { it.mulai in a until b }.sumOf { Latihan.hasil(g, it, maks)?.beban ?: 0 }) }
         }
     }
 
@@ -75,7 +84,7 @@ object Asisten {
     /** @param hari urut lama ke baru; yang terakhir adalah hari yang dinilai. */
     fun nilai(hari: List<HariSehat>, target: Int, jamSekarang: Int = 23): List<Temuan> {
         val kini = hari.lastOrNull() ?: return emptyList()
-        val lalu = hari.dropLast(1)
+        val lalu = hari.dropLast(1).takeLast(14)
         val out = ArrayList<Temuan>()
         fun tambah(k: String, t: Tingkat, j: String, i: String) { out += Temuan(k, t, j, i) }
 
@@ -147,6 +156,11 @@ object Asisten {
         fun dari(vararg k: String, kosong: String) = t.filter { it.kunci in k }.joinToString("\n\n") { "${it.judul}. ${it.isi}" }.ifBlank { kosong }
         val nyala = "Nyalakan di tab Jam, Pemantauan kesehatan."
         return when {
+            ada("siap", "kesiapan", "pulih", "capek", "lelah") -> Kesiapan.hitung(hari)?.let { k -> "Kesiapanmu ${k.skor} dari 100. ${k.saran}\n\n" + k.bagian.joinToString("\n") { "${it.nama}: ${it.nilai} (${it.ket})" } + if (k.kurang.isEmpty()) "" else "\n\nBelum ada data: ${k.kurang.joinToString(", ")}." }
+                ?: "Belum bisa dihitung. Pakai jamnya waktu tidur, lalu sinkron setelah bangun."
+            ada("pola", "hubungan", "pengaruh", "kebiasaan") -> PencariPola.cari(hari).joinToString("\n\n") { "${it.judul}. ${it.isi}" }
+                .ifBlank { "Belum ada pola yang cukup jelas. Butuh minimal ${PencariPola.MIN_HARI} hari data tidur dan detak, dan baru ada ${PencariPola.hariTerkumpul(hari)}." }
+            ada("minggu", "laporan") -> Laporan.susun(hari)?.let(Laporan::teks) ?: "Belum ada data minggu ini."
             ada("oksigen", "spo2", "saturasi") -> dari("spo2", kosong = "Belum ada data oksigen darah hari ini. Ukur dari jam, lalu sinkron.")
             ada("tidur", "begadang", "ngantuk", "lelap") -> dari("tidur", kosong = "Belum ada data tidur untuk hari ini. Pakai jamnya waktu tidur, lalu sinkron setelah bangun.")
             ada("stres", "cemas", "tegang") -> dari("stres", kosong = "Belum ada data stres hari ini. $nyala")
@@ -166,7 +180,7 @@ object Asisten {
             ada("langkah", "jalan", "gerak") -> dari("langkah", kosong = "Belum ada langkah hari ini.")
             ada("sehat", "kondisi", "kabar", "hari ini", "gimana", "bagaimana", "rangkum", "ringkas") ->
                 t.take(4).joinToString("\n\n") { "${it.judul}. ${it.isi}" }.ifBlank { "Belum ada data untuk dinilai." }
-            else -> "Aku cuma bisa menjawab dari data jam: detak, oksigen darah, tidur, stres, langkah, dan olahraga. Untuk pertanyaan lain, pakai tombol bagikan ke aplikasi AI."
+            else -> "Aku cuma bisa menjawab dari data jam: kesiapan, detak, oksigen darah, tidur, stres, langkah, olahraga, pola, dan laporan mingguan. Untuk pertanyaan lain, pakai tombol bagikan ke aplikasi AI."
         }
     }
 
@@ -175,12 +189,12 @@ object Asisten {
         appendLine("Ini ringkasan data smartwatch saya. Jelaskan polanya dengan bahasa sederhana, beri saran yang masuk akal, dan sebutkan kapan saya perlu ke dokter. Jangan mendiagnosis.")
         appendLine("Target langkah harian: $target. Angka berasal dari sensor jam. Tanda - berarti tidak ada data.")
         appendLine()
-        appendLine("tanggal | langkah | detak istirahat | detak rata | detak maks | SpO2 rata | SpO2 min | stres | tidur (menit) | olahraga (menit)")
-        hari.takeLast(14).filter { it.langkah > 0 || it.detakRata != null || it.tidurMenit != null || it.olahragaMenit > 0 }.forEach { h ->
-            appendLine(listOf(h.tanggal, h.langkah, h.detakIstirahat, h.detakRata, h.detakMaks, h.spo2Rata, h.spo2Min, h.stres, h.tidurMenit, h.olahragaMenit).joinToString(" | ") { it?.toString() ?: "-" })
+        appendLine("tanggal | langkah | detak istirahat | detak rata | detak maks | SpO2 rata | SpO2 min | stres | tidur (menit) | olahraga (menit) | beban latihan")
+        hari.takeLast(14).filter { it.terisi }.forEach { h ->
+            appendLine(listOf(h.tanggal, h.langkah, h.detakIstirahat, h.detakRata, h.detakMaks, h.spo2Rata, h.spo2Min, h.stres, h.tidurMenit, h.olahragaMenit, h.beban).joinToString(" | ") { it?.toString() ?: "-" })
         }
     }
 
-    private fun ribu(n: Int) = "%,d".format(java.util.Locale.ROOT, n).replace(',', '.')
-    private fun durasi(m: Int) = if (m % 60 == 0) "${m / 60} jam" else "${m / 60} jam ${m % 60} mnt"
+    internal fun ribu(n: Int) = "%,d".format(java.util.Locale.ROOT, n).replace(',', '.')
+    internal fun durasi(m: Int) = if (m % 60 == 0) "${m / 60} jam" else "${m / 60} jam ${m % 60} mnt"
 }

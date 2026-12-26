@@ -45,6 +45,32 @@ class Setelan(ctx: Context) {
         get() = sp.getBoolean("pengingat_sehat", false)
         set(v) = sp.edit().putBoolean("pengingat_sehat", v).apply()
 
+    /** 0 = belum diisi. Dipakai menghitung detak maksimal. */
+    var umur: Int
+        get() = sp.getInt("umur", 0)
+        set(v) = sp.edit().putInt("umur", v).apply()
+
+    /** Skor kesiapan dikirim ke jam sekali tiap pagi setelah bangun. */
+    var kabarPagi: Boolean
+        get() = sp.getBoolean("kabar_pagi", true)
+        set(v) = sp.edit().putBoolean("kabar_pagi", v).apply()
+
+    /** Kiri dan kanan dibedakan lewat pola getar; saat peta tampil tidak ada notifikasi yang menutupinya. */
+    var getarArah: Boolean
+        get() = sp.getBoolean("getar_arah", false)
+        set(v) = sp.edit().putBoolean("getar_arah", v).apply()
+
+    var modePelatih: com.kalawatch.sehat.ModePelatih
+        get() = runCatching { com.kalawatch.sehat.ModePelatih.valueOf(sp.getString("pelatih", null) ?: "") }.getOrDefault(com.kalawatch.sehat.ModePelatih.MATI)
+        set(v) = sp.edit().putString("pelatih", v.name).apply()
+    var pelatihDetak: Int
+        get() = sp.getInt("pelatih_detak", 160)
+        set(v) = sp.edit().putInt("pelatih_detak", v).apply()
+    /** Detik per kilometer. */
+    var pelatihPace: Int
+        get() = sp.getInt("pelatih_pace", 420)
+        set(v) = sp.edit().putInt("pelatih_pace", v).apply()
+
     /** Jam menolak alarm dari HP, jadi alarm disimpan di HP. */
     var alarmDiHp: Boolean
         get() = sp.getBoolean("alarm_hp", false)
