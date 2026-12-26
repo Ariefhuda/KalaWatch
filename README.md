@@ -8,8 +8,8 @@ Aplikasi Android untuk Redmi Watch 3 yang bicara langsung ke jam lewat Bluetooth
 
 ## Yang bisa dilakukan
 
-- **Peta di jam.** Saat navigasi atau rekam olahraga, tampilan jam berganti menjadi peta 3D, lalu dikembalikan setelah selesai.
-- **Arah.** Cari tempat, atau bagikan lokasi dari Google Maps atau WhatsApp ke Kala Watch. Petunjuk belokan dikirim ke jam. Petunjuk dari navigasi Google Maps juga bisa diteruskan.
+- **Peta di jam.** Saat tab Arah terbuka, navigasi, atau rekam olahraga, tampilan jam berganti menjadi peta 3D dengan pin tujuan, lalu dikembalikan setelah selesai.
+- **Arah.** Cari tempat, pilih titik di peta, tempel link lokasi di kolom cari, atau bagikan lokasi dari Google Maps atau WhatsApp ke Kala Watch. Peta di HP punya mode malam dan siang, gedung 3D, dan lapisan kemacetan (perlu kunci TomTom sendiri, belum diuji). Petunjuk belokan dikirim ke jam. Petunjuk dari navigasi Google Maps juga bisa diteruskan.
 - **Olahraga.** Rekam lari, jalan, dan sepeda dengan GPS HP. Olahraga yang direkam jam ikut masuk, lengkap dengan jalur GPS. Bisa diekspor ke GPX.
 - **Kesehatan.** Langkah, detak jantung, tidur, oksigen darah, dan stres dari jam, dengan grafik harian dan mingguan.
 - **Asisten kesehatan.** Membandingkan angka hari ini dengan kebiasaanmu sendiri dan menjawab pertanyaan sederhana, langsung di HP tanpa internet. Isinya aturan, bukan model bahasa. Kalau mau membahas lebih jauh, ringkasan 14 hari bisa dibagikan ke aplikasi AI pilihanmu.
@@ -17,7 +17,7 @@ Aplikasi Android untuk Redmi Watch 3 yang bicara langsung ke jam lewat Bluetooth
 
 ## Batasnya
 
-- Peta di jam diperbarui sekitar tiap 15 detik, karena setiap pembaruan mengirim satu tampilan jam baru. Hanya denyut penanda posisi yang bergerak tiap detik.
+- Peta di jam diperbarui sekitar tiap 2 sampai 3 detik selama bergerak, karena setiap pembaruan mengirim satu tampilan jam baru. Di antaranya, panah posisi meluncur sesuai kecepatanmu (5 gambar per detik). Peta tidak bisa digeser dari jam, karena jam ini menolak pemasangan aplikasi. Notifikasi yang masuk menutupi peta dan menunda pembaruannya sekitar 10 detik.
 - Firmware 1.1.40 menolak alarm dari HP. Alarm Kala Watch disimpan di HP dan menggetarkan jam. Kalau jam terputus, HP yang berbunyi.
 - Oksigen darah tidak bisa diukur otomatis di jam ini. Ukur dari jamnya, hasilnya ikut tersinkron.
 - Lokasi langsung (live location) Google Maps dan WhatsApp tidak bisa dibaca. Minta pin biasa.
@@ -41,7 +41,10 @@ Data kesehatan, rute, dan kunci jam hanya disimpan di HP dan tidak ikut cadangan
 |---|---|---|
 | Peta | Area yang dilihat | OpenFreeMap |
 | Rute | Titik awal dan tujuan | OSRM (FOSSGIS) |
-| Cari tempat | Kata pencarian dan perkiraan wilayah | Nominatim |
+| Cari tempat | Kata pencarian dan perkiraan wilayah (sekitar 1 km) | Photon (komoot), dan Nominatim saat tombol cari ditekan |
+| Pilih titik di peta | Koordinat titik itu (sekitar 10 m), untuk mencari namanya | Photon (komoot) |
+| Lapisan kemacetan, kalau dinyalakan | Wilayah peta yang dilihat dan kunci TomTom milikmu | TomTom |
+| Tempat di sekitar | Perkiraan lokasi (sekitar 100 m) dan jenis tempat | Photon (komoot) |
 | Cuaca | Lokasi yang dibulatkan ke sekitar 1 km | Open-Meteo |
 | Tautan pendek Google Maps | Tautannya | Google |
 
@@ -61,4 +64,4 @@ Cetakan tampilan jam di `app/src/main/assets/watchface` dibuat dengan [Mi Create
 
 Kala Watch berlisensi [AGPL-3.0](LICENSE). Protokol jam diport dari [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) (AGPL-3.0).
 
-Peta © OpenStreetMap contributors, disajikan OpenFreeMap. Rute oleh OSRM/FOSSGIS. Cuaca oleh [Open-Meteo](https://open-meteo.com/) (CC BY 4.0). Font Bricolage Grotesque dan Instrument Sans (SIL OFL 1.1).
+Peta © OpenStreetMap contributors, disajikan OpenFreeMap. Rute oleh OSRM/FOSSGIS. Data tempat luring Medan dan sekitarnya dari [Overture Maps Foundation](https://overturemaps.org/) (Meta, Microsoft: CDLA-Permissive-2.0; Foursquare: Apache-2.0; AllThePlaces: CC0), dibuat dengan `alat/buat_data_tempat.py`. Cuaca oleh [Open-Meteo](https://open-meteo.com/) (CC BY 4.0). Font Bricolage Grotesque dan Instrument Sans (SIL OFL 1.1).
