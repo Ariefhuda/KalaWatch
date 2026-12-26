@@ -171,7 +171,7 @@ class MainActivity : ComponentActivity() {
         i?.getStringExtra("hapus_wf")?.takeIf { it.matches(Regex("1672100\\d{2}")) }?.let { Jam.hapusWatchface(it) }
         if (i?.getBooleanExtra("tes_wf_peta", false) == true) tesWatchfacePeta()
         if (i?.getBooleanExtra("lembar_pembuka", false) == true)
-            java.io.File(getExternalFilesDir(null), "pembuka.png").outputStream().use { lembarPembuka().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            java.io.File(getExternalFilesDir(null), "pembuka.png").outputStream().use { lembarPembuka(this@MainActivity).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         if (i?.getBooleanExtra("pratinjau_wf", false) == true) tesWatchfacePeta(kirim = false)
         if (i?.getBooleanExtra("pratinjau_lari", false) == true) lifecycleScope.launch {
             val l = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.kalawatch.sehat.Gudang.ambil(this@MainActivity).daftarLari().first { it.titik.size > 100 } }
