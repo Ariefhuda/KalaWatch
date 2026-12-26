@@ -73,9 +73,13 @@ class NavService : Service() {
     private fun pakaiRute(sesi: Sesi) {
         mesin = NavEngine(sesi.rute)
         val p = Pengaturan(this)
-        aturan = AturanPeringatan(sesi.moda.ambang, p.hanyaDekat)
+        // Notifikasi menutupi peta sekitar 10 detik dan menahan pembaruannya, jadi saat peta tampil
+        // jam cukup diingatkan sekali, tepat sebelum belok. Panah dan jaraknya sudah ada di peta.
+        aturan = AturanPeringatan(sesi.moda.ambang, p.hanyaDekat || petaTampil())
         selesai = false
     }
+
+    private fun petaTampil() = Pengaturan(this).petaWatchface && com.kalawatch.link.Jam.siap
 
     private fun olah(pos: Posisi) {
         NavRepository.posisi.value = pos
@@ -94,7 +98,7 @@ class NavService : Service() {
             k.keluarJalur -> hitungUlang(pos)
             else -> {
                 val peringatan = aturan?.periksa(k.langkahBerikut, k.jarakKeManuver) != null
-                perbaruiPetaJam(k, paksa = peringatan)
+                perbaruiPetaJam(k, paksa = peringatan, pos)
                 if (peringatan) jam.kirimManuver(
                     k.manuver, k.jarakKeManuver,
                     "Sisa ${formatJarak(k.sisaJarak)}, tiba ${java.text.SimpleDateFormat("HH.mm", java.util.Locale.ROOT).format(java.util.Date(System.currentTimeMillis() + (k.sisaDetik * 1000).toLong()))}",
@@ -109,20 +113,11 @@ class NavService : Service() {
 
     private var petaPertama = true
 
-    /** Watchface peta: dipaksa saat ada peringatan belokan atau pertama kali, selain itu paling sering tiap 40 detik. */
-    private fun perbaruiPetaJam(k: Kemajuan, paksa: Boolean) {
+    /** Watchface peta: dipaksa saat ada peringatan belokan atau pertama kali, selain itu mengikuti jeda di WatchfaceNav. */
+    private fun perbaruiPetaJam(k: Kemajuan, paksa: Boolean, pos: Posisi) {
         if (!Pengaturan(this).petaWatchface) return
         val sesi = NavRepository.sesi.value ?: return
-        val p = panahDari(k.manuver)
-        PetaJam.Isi(
-            rute = sesi.rute.titik,
-            posisi = k.titikDiRute,
-            arah = k.arahRute,
-            belokan = k.manuver.lokasi,
-            panah = if (Pengaturan(this).teksSaja) p.teks else p.emoji,
-            jarak = formatJarak(k.jarakKeManuver),
-            keterangan = kalimatLengkap(k.manuver),
-        ).let { com.kalawatch.link.WatchfaceNav.perbarui(this, it, paksa = paksa || petaPertama) }
+        isiPetaJam(sesi.rute, k, Pengaturan(this).teksSaja, pos.kecepatan.toDouble(), pos.waktu).let { com.kalawatch.link.WatchfaceNav.perbarui(this, it, paksa = paksa || petaPertama) }
         petaPertama = false
     }
 
@@ -175,7 +170,8 @@ class NavService : Service() {
     private fun hentikan() {
         gps.berhenti()
         jam.bersihkan()
-        if (!Rekam.aktif) com.kalawatch.link.WatchfaceNav.selesai()
+        // Kalau layar peta masih terbuka, petanya tetap hidup di jam (lihat PetaBebas).
+        if (!Rekam.aktif && !PetaBebas.aktif) com.kalawatch.link.WatchfaceNav.selesai()
         NavRepository.sesi.value = null
         NavRepository.kemajuan.value = null
         NavRepository.menghitungUlang.value = false
@@ -201,4 +197,23 @@ class NavService : Service() {
             context.startService(Intent(context, NavService::class.java).setAction(AKSI_STOP))
         }
     }
+}
+
+/** Isi peta jam untuk satu posisi di rute; dipakai navigasi dan simulasinya. */
+fun isiPetaJam(rute: com.kalawatch.data.Rute, k: Kemajuan, teksSaja: Boolean, kecepatan: Double, waktu: Long): PetaJam.Isi {
+    val p = panahDari(k.manuver)
+    return PetaJam.Isi(
+        rute = rute.titik,
+        posisi = k.titikDiRute,
+        arah = k.arahRute,
+        belokan = k.manuver.lokasi,
+        panah = if (teksSaja) p.teks else p.emoji,
+        jarak = formatJarak(k.jarakKeManuver),
+        // Arah belokannya sudah ditunjukkan panah, jadi ruang sempit ini dipakai untuk nama jalannya.
+        keterangan = k.manuver.nama.ifBlank { kalimat(k.manuver) },
+        kecepatan = kecepatan,
+        waktu = waktu,
+        meterKeBelokan = k.jarakKeManuver,
+        tujuan = rute.titik.lastOrNull(),
+    )
 }

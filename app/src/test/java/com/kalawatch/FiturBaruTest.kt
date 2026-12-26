@@ -50,6 +50,32 @@ class FiturBaruTest {
         assertNull(TautanLokasi.baca("halo apa kabar"))
     }
 
+    @Test fun tautan_google_tanpa_koordinat() {
+        // Nomor tempat Monas; selnya menunjuk ke Jakarta Pusat.
+        val h = TautanLokasi.baca("https://www.google.com/maps/place/Monas,+Jl.+Silang,+Jakarta/data=!4m2!3m1!1s0x2e69f5d2e764b12d:0x3d2ad6e1e0e9bcc8") as TautanLokasi.Cari
+        assertTrue(com.kalawatch.geo.jarak(h.sekitar!!, LatLon(-6.1754, 106.8272)) < 100)
+        fun t(n: String, y: Double, x: Double) = com.kalawatch.data.Tempat(n, "", LatLon(y, x))
+        val hasil = kotlinx.coroutines.runBlocking {
+            TautanLokasi.cariTempat(h, LatLon(3.58, 98.67)) { k, _ -> if (k == "Monas") listOf(t("Monas Medan", 3.58, 98.67), t("Monas", -6.1753, 106.8271)) else emptyList() }
+        }
+        assertEquals("Monas", hasil.nama)
+        val jalan = kotlinx.coroutines.runBlocking {
+            TautanLokasi.cariTempat(TautanLokasi.Cari("Warung Baru, Jl. Karya No.7, Medan"), null) { k, _ -> if (k == "Jl. Karya") listOf(t("Jalan Karya", 3.6, 98.66)) else emptyList() }
+        }
+        assertEquals("Warung Baru", jalan.nama); assertTrue(jalan.alamat.startsWith("Perkiraan"))
+        assertEquals("Sun Plaza", TautanLokasi.namaDariTeks("Sun Plaza\nJl. KH. Zainul Arifin\nhttps://maps.app.goo.gl/abc"))
+        assertNull(TautanLokasi.namaDariTeks("https://maps.app.goo.gl/abc"))
+    }
+
+    @Test fun rute_jam_tidak_memotong_sudut() {
+        val sudut = LatLon(3.5900, 98.6700)
+        val rute = listOf(LatLon(3.5800, 98.6700), sudut, LatLon(3.5900, 98.6800))
+        val isi = com.kalawatch.nav.PetaJam.Isi(rute, LatLon(3.5897, 98.6700), 0.0, sudut, "", "", "")
+        assertEquals(sudut, com.kalawatch.nav.PetaJam.belah(isi).second[1])
+        assertTrue(com.kalawatch.nav.PetaJam.belah(isi.copy(rute = emptyList())).second.isEmpty())
+        assertEquals(98.6700 to true, com.kalawatch.nav.PetaJam.majukan(isi.copy(rute = emptyList(), belokan = null, kecepatan = 10.0), 2.0).posisi.let { (Math.round(it.lon * 1e4) / 1e4) to (it.lat > 3.5898) })
+    }
+
     @Test fun tautan_situs_asing_tidak_dibuka() {
         assertFalse(TautanLokasi.dikenal("https://google.com.jahat.net/maps"))
         assertFalse(TautanLokasi.dikenal("https://notgoogle.com/"))

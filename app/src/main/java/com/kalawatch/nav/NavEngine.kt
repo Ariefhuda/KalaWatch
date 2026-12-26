@@ -40,6 +40,9 @@ class NavEngine(val rute: Rute) {
 
     private var ruasTerakhir = -1
     private var hitungMelenceng = 0
+    /** Selama belum pernah menyentuh rute (rumah di dalam gang, parkiran), jarak awalnya dimaklumi. */
+    private var sudahDiRute = false
+    private var awalMelenceng = 0.0
 
     init {
         for (i in 1 until titik.size) kumulatif[i] = kumulatif[i - 1] + jarak(titik[i - 1], titik[i])
@@ -63,7 +66,10 @@ class NavEngine(val rute: Rute) {
 
         // Keluar jalur: cukup jauh dari garis selama 3 posisi berturut-turut (GPS kadang meloncat sekali).
         val batas = maxOf(BATAS_MELENCENG, minOf(akurasi * 1.5, 80.0).toDouble())
-        hitungMelenceng = if (pr.meter > batas) hitungMelenceng + 1 else 0
+        if (pr.meter <= batas) sudahDiRute = true
+        else if (!sudahDiRute && awalMelenceng == 0.0) awalMelenceng = pr.meter
+        val toleransi = if (sudahDiRute) batas else awalMelenceng + BATAS_MELENCENG
+        hitungMelenceng = if (pr.meter > toleransi) hitungMelenceng + 1 else 0
 
         var idx = rute.langkah.size - 1
         for (i in 1 until rute.langkah.size) {

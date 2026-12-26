@@ -79,6 +79,17 @@ class NavEngineTest {
     }
 
     @Test
+    fun berangkatDariDalamGangBukanKeluarJalur() {
+        val e = NavEngine(rute)
+        val rumah = geser(awal, 270.0, 90.0)
+        repeat(6) { assertFalse(e.perbarui(rumah).keluarJalur) }
+        // Malah menjauh: baru dihitung ulang.
+        val menjauh = geser(awal, 270.0, 200.0)
+        repeat(2) { e.perbarui(menjauh) }
+        assertTrue(e.perbarui(menjauh).keluarJalur)
+    }
+
+    @Test
     fun satuLoncatanGpsTidakDianggapKeluarJalur() {
         val e = NavEngine(rute)
         e.perbarui(geser(awal, 0.0, 200.0))

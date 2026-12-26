@@ -67,7 +67,8 @@ class RekamService : Service() {
         ServiceCompat.startForeground(this, ID, status(m.data), if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
         gps.mulai()
         Sinkron.pantauDetak(true)
-        Jam.notifikasi(packageName, "Kala Watch", "${j.label} dimulai", "Peta akan muncul di layar jam.")
+        // Notifikasi pembuka hanya menunda kemunculan peta.
+        if (!Pengaturan(this).petaWatchface) Jam.notifikasi(packageName, "Kala Watch", "${j.label} dimulai", "Detak dan jarak direkam.")
         lingkup.launch { Sinkron.detakLangsung.collect { mesin?.detak(it) } }
         lingkup.launch {
             var n = 0
@@ -93,10 +94,11 @@ class RekamService : Service() {
             kmTerakhir = km
             Jam.notifikasi(packageName, "Kala Watch", "$km km", "Waktu ${formatWaktu(m.data.durasiMs / 1000)}, pace ${formatPace(m.data.pace)}/km")
         }
-        if (masuk) petaJam(kmBaru)
+        // Saat berhenti posisinya tidak dicatat lagi, tapi peta jam tetap perlu tahu.
+        if (masuk || p.kecepatan < 0.7f) petaJam(kmBaru, p)
     }
 
-    private fun petaJam(paksa: Boolean) {
+    private fun petaJam(paksa: Boolean, p: Posisi) {
         val d = mesin?.data ?: return
         // Saat navigasi berjalan, NavService yang mengatur peta di jam.
         if (!Pengaturan(this).petaWatchface || NavRepository.sesi.value != null) return
@@ -108,6 +110,8 @@ class RekamService : Service() {
                 jarak = "${formatKm(d.jarakM)} km",
                 keterangan = "${formatWaktu(d.durasiMs / 1000)}   ${formatPace(d.pace)}/km" + (d.detak?.let { "   $it bpm" } ?: ""),
                 jejak = true,
+                kecepatan = p.kecepatan.toDouble(),
+                waktu = p.waktu,
             ),
             paksa = paksa || petaPertama,
         )
@@ -130,7 +134,7 @@ class RekamService : Service() {
         m.tik(kini())
         gps.berhenti()
         Sinkron.pantauDetak(false)
-        if (NavRepository.sesi.value == null) WatchfaceNav.selesai()
+        if (NavRepository.sesi.value == null && !PetaBebas.aktif) WatchfaceNav.selesai()
         val l = m.keLari(kini())
         lingkup.launch {
             withContext(Dispatchers.IO) {

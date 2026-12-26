@@ -29,6 +29,11 @@ object RoutingClient {
         }
         .build()
 
+    /** Kode jawaban server untuk satu ubin, atau null kalau tidak terhubung. Untuk memeriksa kunci yang dimasukkan pengguna. */
+    suspend fun periksaUbin(url: String): Int? = withContext(Dispatchers.IO) {
+        runCatching { http.newCall(okhttp3.Request.Builder().url(url).build()).execute().use { it.code } }.getOrNull()
+    }
+
     suspend fun rute(dari: LatLon, ke: LatLon, moda: Moda): Rute = withContext(Dispatchers.IO) {
         val koordinat = String.format(Locale.US, "%.6f,%.6f;%.6f,%.6f", dari.lon, dari.lat, ke.lon, ke.lat)
         // Server FOSSGIS memakai "driving" di path untuk semua profil; profilnya dipilih lewat routed-xxx.
