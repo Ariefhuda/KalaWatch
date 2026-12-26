@@ -140,6 +140,7 @@ class RekamService : Service() {
     }
 
     private var statusTerakhir = 0L
+    @android.annotation.SuppressLint("MissingPermission") // ditangkap runCatching; tanpa izin, notifikasinya saja yang tidak tampil
     private fun terbitkan(paksa: Boolean = false) {
         val d = mesin?.data ?: return
         Rekam.kini.value = d
