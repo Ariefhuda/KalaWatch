@@ -46,6 +46,13 @@ object UjiJam {
         if (!tunggu(60_000) { Jam.siap }) return@launch
         delay(4_000); Jam.jejakUji = true
         for (sub in listOf(0, 8, 10, 14)) { Jam.kirim(Cmd.polos(Alarm.TYPE, sub)); delay(700) }
+        // Aplikasi di jam (type 20), lihat XiaomiRpkService di Gadgetbridge.
+        Jam.kirim(Cmd.polos(20, 0)); delay(1_500)
+        // Pembanding: layanan yang tidak ada. Kalau jawabannya sama, daftar kosong tadi tidak berarti apa-apa.
+        for (t in listOf(19, 23, 40)) { Jam.kirim(Cmd.polos(t, 0)); delay(1_500) }
+        // Hanya minta izin pasang aplikasi, tanpa pernah mengirim filenya.
+        Jam.kirim(PbW().uint(1, 20).uint(2, 1).msg(22, PbW().msg(2, PbW().str(1, "com.kalawatch.uji").uint(2, 1).uint(3, 20_000))).toBytes()); delay(6_000)
+        Jam.kirim(Cmd.polos(20, 0)); delay(1_500); Jam.mintaDaftarWatchface(); delay(1_500)
         Jam.jejakUji = false; Jam.log("UJI selesai")
     }
 

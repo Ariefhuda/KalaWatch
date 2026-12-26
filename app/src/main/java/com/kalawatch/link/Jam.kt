@@ -125,7 +125,7 @@ object Jam : Jalur.Pendengar {
 
     override fun terima(perintah: ByteArray) {
         val m = runCatching { Masuk(perintah) }.getOrElse { log("Pesan tak terbaca: ${perintah.hex(32)}"); return }
-        if (jejakUji && (m.type == 17 || m.type == 8 && m.subtype > 4)) log("UJI terima ${perintah.hex(60)}")
+        if (jejakUji && (m.type in intArrayOf(4, 17) || m.type > 18 || m.type == 8 && m.subtype > 4)) log("UJI terima ${perintah.hex(60)}")
         when (m.type) {
             Cmd.AUTH -> tanganiAuth(m)
             Cmd.SYSTEM -> tanganiSistem(m)
@@ -206,6 +206,38 @@ object Jam : Jalur.Pendengar {
 
     fun mintaDaftarWatchface() = kirim(Cmd.watchfaceDaftar())
     fun pakaiWatchface(id: String) { kirim(Cmd.watchfacePakai(id)); utama.postDelayed({ mintaDaftarWatchface() }, 800) }
+    /** Menunggu jawaban jam untuk satu perintah watchface (pakai atau hapus). */
+    @Volatile private var kabarWf: Pair<Int, () -> Unit>? = null
+
+    /** Jalankan [lanjut] setelah jam menjawab perintah [subtype], atau setelah [batas] ms kalau jam diam. */
+    fun setelahWatchface(subtype: Int, batas: Long = 1_200, lanjut: () -> Unit) {
+        var sudah = false
+        val sekali = { if (!sudah) { sudah = true; lanjut() } }
+        val k = subtype to sekali
+        kabarWf = k
+        utama.postDelayed({ if (kabarWf === k) kabarWf = null; sekali() }, batas)
+    }
+
+    /** Bertambah tiap jam mengirim daftar watchface, untuk membedakan daftar baru dari yang basi. */
+    @Volatile var daftarKe = 0; private set
+
+    /** Hapus satu per satu dan tunggu sampai daftar dari jam membuktikan semuanya hilang. false = jam masih memegangnya. */
+    suspend fun hapusSampaiHilang(id: Collection<String>): Boolean {
+        repeat(18) { ke ->
+            if (!siap) return false
+            // Jam bisa menjawab "terhapus" padahal belum, jadi perintahnya diulang sesekali.
+            if (ke % 4 == 0) (if (ke == 0) id else id.filter { x -> watchface.value.any { it.id == x } }).forEach { kirim(Cmd.watchfaceHapus(it)) }
+            kotlinx.coroutines.delay(150)
+            val n = daftarKe
+            mintaDaftarWatchface()
+            kotlinx.coroutines.withTimeoutOrNull(800) { while (daftarKe == n) kotlinx.coroutines.delay(20) }
+            if (daftarKe != n && watchface.value.none { it.id in id }) return true
+            // Biasanya langsung hilang. Kalau tidak, layar jam sedang tertutup notifikasi; tunggu tanpa membanjiri Bluetooth.
+            kotlinx.coroutines.delay(if (ke < 4) 150 else 800)
+        }
+        return false
+    }
+
     fun hapusWatchface(id: String) { kirim(Cmd.watchfaceHapus(id)); utama.postDelayed({ mintaDaftarWatchface() }, 800) }
 
     /** Pasang file watchface. File diperiksa dulu; yang tidak valid ditolak tanpa menyentuh jam. */
@@ -222,11 +254,12 @@ object Jam : Jalur.Pendengar {
         return null
     }
 
-    /** Status penolakan pemasangan terakhir; 0 = jam sempat menerima filenya. */
+    /** Status penolakan pemasangan terakhir; 0 = tidak ditolak (termasuk kalau sambungan putus). */
+    const val PASANG_DIAM = -1
     @Volatile var tolakPasang = 0; private set
 
     private val wfKedaluwarsa = Runnable {
-        if (wfMenunggu != null) { log("Jam tidak mengabari pemasangan selesai"); akhiriPasang(false) }
+        if (wfMenunggu != null) { log("Jam tidak mengabari pemasangan selesai"); tolakPasang = PASANG_DIAM; akhiriPasang(false) }
     }
 
     private fun batasiPasang(ms: Long) {
@@ -245,6 +278,7 @@ object Jam : Jalur.Pendengar {
         when (m.subtype) {
             Cmd.WF_DAFTAR -> {
                 _watchface.value = m.wfDaftar
+                daftarKe++
                 WatchfaceNav.daftarDiterima()
                 log("Watchface di jam: ${m.wfDaftar.joinToString { (if (it.aktif) "*" else "") + it.nama.ifBlank { it.id } }}")
             }
@@ -270,9 +304,16 @@ object Jam : Jalur.Pendengar {
             Cmd.WF_TERPASANG -> {
                 log("Jam selesai memasang: ${raw.hex()}")
                 val id = wfMenunggu?.first ?: return
-                utama.postDelayed({ pakaiWatchface(id); akhiriPasang(true) }, 400)
+                utama.postDelayed({
+                    setelahWatchface(Cmd.WF_PAKAI) { akhiriPasang(true) }
+                    pakaiWatchface(id)
+                }, 400)
             }
-            else -> log("Watchface ${m.subtype} status ${m.status}")
+            else -> {
+                if (com.kalawatch.BuildConfig.DEBUG) log("Watchface ${m.subtype}: ${raw.hex()}")
+                val k = kabarWf ?: return
+                if (k.first == m.subtype) { kabarWf = null; utama.post(k.second) }
+            }
         }
     }
 
