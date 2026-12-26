@@ -154,7 +154,7 @@ class JalurBle(
             c.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY == 0
         ) BluetoothGattDescriptor.ENABLE_INDICATION_VALUE else BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
         return if (Build.VERSION.SDK_INT >= 33) {
-            g.writeDescriptor(d, nilai) == BluetoothGatt.GATT_SUCCESS
+            g.writeDescriptor(d, nilai) == android.bluetooth.BluetoothStatusCodes.SUCCESS
         } else {
             @Suppress("DEPRECATION") run { d.value = nilai; g.writeDescriptor(d) }
         }
@@ -167,7 +167,7 @@ class JalurBle(
                 c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0
             ) BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
             if (Build.VERSION.SDK_INT >= 33) {
-                g.writeCharacteristic(c, data, tipe) == BluetoothGatt.GATT_SUCCESS
+                g.writeCharacteristic(c, data, tipe) == android.bluetooth.BluetoothStatusCodes.SUCCESS
             } else {
                 @Suppress("DEPRECATION") run { c.writeType = tipe; c.value = data; g.writeCharacteristic(c) }
             }
