@@ -33,6 +33,11 @@ class Pengaturan(context: Context) {
         get() = sp.getBoolean("kirim", true)
         set(v) = sp.edit().putBoolean("kirim", v).apply()
 
+    /** Peta kecil yang mengambang saat aplikasi ditinggalkan di tengah navigasi atau rekaman. */
+    var petaMengambang: Boolean
+        get() = sp.getBoolean("mengambang", true)
+        set(v) = sp.edit().putBoolean("mengambang", v).apply()
+
     var hanyaDekat: Boolean
         get() = sp.getBoolean("dekat", false)
         set(v) = sp.edit().putBoolean("dekat", v).apply()

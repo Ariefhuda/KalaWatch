@@ -21,6 +21,8 @@ data class Rekaman(
     val banyakDetak: Int = 0,
     val detakMaks: Int = 0,
     val akurasi: Float? = null,
+    /** Aba pelatih yang sedang ditampilkan, mis. "Pelan dulu". */
+    val aba: String? = null,
 ) {
     /** Detik per kilometer, null kalau jaraknya belum cukup untuk dihitung. */
     val pace: Double? get() = if (jarakM < 50) null else durasiMs / jarakM
@@ -33,6 +35,7 @@ class MesinRekam(jenis: JenisOlahraga, mulaiMs: Long) {
     private var tikTerakhir = mulaiMs
     private var acuan: LatLon? = null
     private var waktuAcuan = 0L
+    private val detikDetak = ArrayList<com.kalawatch.sehat.DetikOlahraga>()
 
     /** Dipanggil tiap detik supaya durasi tetap jalan walau GPS diam. */
     fun tik(ms: Long) {
@@ -69,6 +72,14 @@ class MesinRekam(jenis: JenisOlahraga, mulaiMs: Long) {
         data = data.copy(titik = data.titik + TitikGps(ms / 1000, p.lat, p.lon), jarakM = data.jarakM + tambah)
     }
 
+    fun aba(teks: String?) { data = data.copy(aba = teks) }
+
+    /** Dipanggil tiap detik selama tidak dijeda, supaya zona dan beban bisa dihitung seperti olahraga dari jam. */
+    fun catatDetik(ms: Long) {
+        val b = data.detak ?: return
+        if (!data.jeda && detikDetak.lastOrNull()?.waktu != ms / 1000) detikDetak += com.kalawatch.sehat.DetikOlahraga(ms / 1000, b)
+    }
+
     fun detak(bpm: Int?) {
         data = if (bpm == null || data.jeda) data.copy(detak = bpm)
         else data.copy(detak = bpm, jumlahDetak = data.jumlahDetak + bpm, banyakDetak = data.banyakDetak + 1, detakMaks = maxOf(data.detakMaks, bpm))
@@ -76,7 +87,7 @@ class MesinRekam(jenis: JenisOlahraga, mulaiMs: Long) {
 
     fun keLari(ms: Long): Lari = Lari(
         0, data.mulai, ms / 1000, data.jenis.label, "hp", data.jarakM, data.durasiMs / 1000, data.titik,
-        kalori = 0, langkah = 0, detakRata = if (data.banyakDetak > 0) (data.jumlahDetak / data.banyakDetak).toInt() else 0, detakMaks = data.detakMaks,
+        kalori = 0, langkah = 0, detakRata = if (data.banyakDetak > 0) (data.jumlahDetak / data.banyakDetak).toInt() else 0, detakMaks = data.detakMaks, detik = detikDetak.toList(),
     )
 }
 
@@ -117,12 +128,19 @@ fun belahKm(titik: List<TitikGps>): List<Belahan> {
     return hasil
 }
 
-fun gpx(l: Lari): String = buildString {
+/** @param detik detak per detik; ikut ditulis supaya Strava dan Garmin menampilkan detaknya. */
+fun gpx(l: Lari, detik: List<com.kalawatch.sehat.DetikOlahraga> = emptyList()): String = buildString {
+    val detak = java.util.TreeMap<Long, Int>().apply { detik.forEach { d -> d.detak?.let { put(d.waktu, it) } } }
     val f = java.time.format.DateTimeFormatter.ISO_INSTANT
     fun w(t: Long) = f.format(java.time.Instant.ofEpochSecond(t))
-    append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<gpx version=\"1.1\" creator=\"Kala Watch\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n")
+    append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<gpx version=\"1.1\" creator=\"Kala Watch\" xmlns=\"http://www.topografix.com/GPX/1/1\" xmlns:t=\"http://www.garmin.com/xmlschemas/TrackPointExtension/v1\">\n")
     append("<metadata><time>${w(l.mulai)}</time></metadata>\n<trk><name>${l.jenis}</name><type>")
     append(when (l.jenis) { "Lari" -> "running"; "Sepeda" -> "cycling"; else -> "walking" }).append("</type><trkseg>\n")
-    l.titik.forEach { append("<trkpt lat=\"${it.lat}\" lon=\"${it.lon}\"><time>${w(it.waktu)}</time></trkpt>\n") }
+    l.titik.forEach {
+        val b = detak.floorEntry(it.waktu + 2)?.takeIf { e -> it.waktu - e.key <= 5 }?.value
+        append("<trkpt lat=\"${it.lat}\" lon=\"${it.lon}\"><time>${w(it.waktu)}</time>")
+        if (b != null) append("<extensions><t:TrackPointExtension><t:hr>$b</t:hr></t:TrackPointExtension></extensions>")
+        append("</trkpt>\n")
+    }
     append("</trkseg></trk></gpx>\n")
 }

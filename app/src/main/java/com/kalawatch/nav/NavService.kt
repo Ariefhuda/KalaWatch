@@ -38,12 +38,14 @@ class NavService : Service() {
     private var aturan: AturanPeringatan? = null
     private var selesai = false
     private var statusTerakhir = 0L
+    private lateinit var gambar: GambarNotif
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         jam = WatchNotifier(this)
+        gambar = GambarNotif(this, scope)
         gps = LocationTracker(this, 1_000, ::olah)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val ch = NotificationChannel(KANAL_STATUS, "Navigasi berjalan", NotificationManager.IMPORTANCE_LOW)
@@ -99,16 +101,31 @@ class NavService : Service() {
             else -> {
                 val peringatan = aturan?.periksa(k.langkahBerikut, k.jarakKeManuver) != null
                 perbaruiPetaJam(k, paksa = peringatan, pos)
-                if (peringatan) jam.kirimManuver(
-                    k.manuver, k.jarakKeManuver,
+                if (peringatan) ingatkan(
+                    k,
                     "Sisa ${formatJarak(k.sisaJarak)}, tiba ${java.text.SimpleDateFormat("HH.mm", java.util.Locale.ROOT).format(java.util.Date(System.currentTimeMillis() + (k.sisaDetik * 1000).toLong()))}",
                 )
+                NavRepository.sesi.value?.let { gambar.minta(isiPetaJam(it.rute, k, false, pos.kecepatan.toDouble(), pos.waktu)) }
                 perbaruiStatus(
                     "${formatJarak(k.jarakKeManuver)} · ${kalimatLengkap(k.manuver)}",
                     "Sisa ${formatJarak(k.sisaJarak)} · ${formatDurasi(k.sisaDetik)}",
                 )
             }
         }
+    }
+
+    /** Dengan getar arah, peta di jam tidak perlu ditutup notifikasi. Kalau jam terputus, notifikasinya tetap dikirim. */
+    private fun ingatkan(k: Kemajuan, sisa: String) {
+        val biasa = { jam.kirimManuver(k.manuver, k.jarakKeManuver, sisa) }
+        if (!petaTampil() || !Pengaturan(this).kirimKeJam || !com.kalawatch.link.Setelan(this).getarArah) { biasa(); return }
+        val terkirim = com.kalawatch.link.Getar.kirim(
+            when (panahDari(k.manuver)) {
+                Panah.KIRI, Panah.AGAK_KIRI, Panah.TAJAM_KIRI -> com.kalawatch.link.Getar.Pola.KIRI
+                Panah.KANAN, Panah.AGAK_KANAN, Panah.TAJAM_KANAN -> com.kalawatch.link.Getar.Pola.KANAN
+                else -> com.kalawatch.link.Getar.Pola.LAIN
+            },
+        )
+        if (!terkirim) biasa()
     }
 
     private var petaPertama = true
@@ -141,6 +158,7 @@ class NavService : Service() {
         }
     }
 
+    @android.annotation.SuppressLint("MissingPermission") // ditangkap runCatching; tanpa izin, notifikasinya saja yang tidak tampil
     private fun perbaruiStatus(judul: String, isi: String, paksa: Boolean = false) {
         val kini = System.currentTimeMillis()
         if (!paksa && kini - statusTerakhir < 3_000) return
@@ -165,6 +183,7 @@ class NavService : Service() {
             0, "Stop",
             PendingIntent.getService(this, 1, Intent(this, NavService::class.java).setAction(AKSI_STOP), PendingIntent.FLAG_IMMUTABLE),
         )
+        .let(gambar::pasang)
         .build()
 
     private fun hentikan() {

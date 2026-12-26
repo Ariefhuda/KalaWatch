@@ -37,12 +37,16 @@ class RekamService : Service() {
     private var kmTerakhir = 0
     private var petaPertama = true
     private var berhenti = false
+    private var pelatih: com.kalawatch.sehat.Pelatih? = null
+    private var abaSampai = 0L
+    private lateinit var gambar: GambarNotif
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         gps = LocationTracker(this, 1_000, ::olah)
+        gambar = GambarNotif(this, lingkup)
         if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel(KANAL, "Rekam olahraga", NotificationManager.IMPORTANCE_LOW))
     }
@@ -63,6 +67,7 @@ class RekamService : Service() {
     private fun mulai(j: JenisOlahraga) {
         val m = MesinRekam(j, kini())
         mesin = m
+        pelatih = com.kalawatch.link.Setelan(this).let { com.kalawatch.sehat.Pelatih(it.modePelatih, it.pelatihDetak, it.pelatihPace) }
         Rekam.kini.value = m.data
         ServiceCompat.startForeground(this, ID, status(m.data), if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0)
         gps.mulai()
@@ -75,11 +80,26 @@ class RekamService : Service() {
             while (true) {
                 delay(1_000)
                 val x = mesin ?: break
-                x.tik(kini()); terbitkan()
+                x.tik(kini()); x.catatDetik(kini()); latih(x); terbitkan()
                 // Simpan berkala: kalau aplikasi dimatikan sistem, rekaman tidak hilang semua.
                 if (++n % 60 == 0 && x.data.jarakM >= 100) { val l = x.keLari(kini()); withContext(Dispatchers.IO) { Gudang.ambil(this@RekamService).tambahLari(l) } }
             }
         }
+    }
+
+    /** Aba dari pelatih: jam bergetar, dan abanya tampil di HP serta di peta jam selama 15 detik. */
+    private fun latih(m: MesinRekam) {
+        val d = m.data
+        if (d.aba != null && kini() > abaSampai) m.aba(null)
+        if (d.jeda) return
+        val pace = com.kalawatch.sehat.Pelatih.paceKini(d.titik, kini() / 1000)
+        val aba = pelatih?.periksa(kini(), d.detak, pace) ?: return
+        val pelan = aba == com.kalawatch.sehat.Aba.PELAN
+        m.aba(if (pelan) "Pelan dulu" else "Percepat")
+        abaSampai = kini() + 15_000
+        val ket = if (com.kalawatch.link.Setelan(this).modePelatih == com.kalawatch.sehat.ModePelatih.DETAK) "Detak ${d.detak} bpm" else "Pace ${formatPace(pace)}/km"
+        Jam.notifikasi(packageName, "Kala Watch", if (pelan) "Pelan dulu" else "Percepat", ket)
+        NavRepository.posisi.value?.let { petaJam(true, it) }
     }
 
     private fun olah(p: Posisi) {
@@ -100,6 +120,7 @@ class RekamService : Service() {
 
     private fun petaJam(paksa: Boolean, p: Posisi) {
         val d = mesin?.data ?: return
+        d.titik.lastOrNull()?.let { gambar.minta(PetaJam.Isi(d.rute.takeLast(600), com.kalawatch.geo.LatLon(it.lat, it.lon), arahTerakhir, null, "", "", "", jejak = true)) }
         // Saat navigasi berjalan, NavService yang mengatur peta di jam.
         if (!Pengaturan(this).petaWatchface || NavRepository.sesi.value != null) return
         val t = d.titik.lastOrNull() ?: return
@@ -108,7 +129,7 @@ class RekamService : Service() {
             PetaJam.Isi(
                 rute = d.rute.takeLast(600), posisi = com.kalawatch.geo.LatLon(t.lat, t.lon), arah = arahTerakhir, belokan = null, panah = "",
                 jarak = "${formatKm(d.jarakM)} km",
-                keterangan = "${formatWaktu(d.durasiMs / 1000)}   ${formatPace(d.pace)}/km" + (d.detak?.let { "   $it bpm" } ?: ""),
+                keterangan = (d.aba ?: "${formatWaktu(d.durasiMs / 1000)}   ${formatPace(d.pace)}/km") + (d.detak?.let { "   $it bpm" } ?: ""),
                 jejak = true,
                 kecepatan = p.kecepatan.toDouble(),
                 waktu = p.waktu,
@@ -159,7 +180,7 @@ class RekamService : Service() {
             .setContentText("${formatWaktu(d.durasiMs / 1000)}, pace ${formatPace(d.pace)}/km")
             .setOngoing(true).setSilent(true).setOnlyAlertOnce(true)
             .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE))
-            .addAction(0, if (d.jeda) "Lanjut" else "Jeda", aksi(JEDA, 11)).addAction(0, "Selesai", aksi(SIMPAN, 12)).build()
+            .addAction(0, if (d.jeda) "Lanjut" else "Jeda", aksi(JEDA, 11)).addAction(0, "Selesai", aksi(SIMPAN, 12)).let(gambar::pasang).build()
     }
 
     override fun onDestroy() {

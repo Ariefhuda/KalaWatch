@@ -122,6 +122,16 @@ object PetaJam {
         return bmp to titikLuncur(isi).map { t -> keXy(t).let { it.x.toInt() to it.y.toInt() } }
     }
 
+    /** Potongan melebar dua kali lebih tajam untuk notifikasi HP, tanpa panel dan tulisan. Null kalau peta jalan tidak bisa dimuat. */
+    suspend fun gambarLebar(ctx: Context, isi: Isi): Bitmap? {
+        val skala = 2
+        val (peta, xy) = withTimeoutOrNull(15_000) { peta(ctx, isi, 0, skala) } ?: return null
+        val b = peta.copy(Bitmap.Config.ARGB_8888, true)
+        hias(Canvas(b).apply { scale(skala.toFloat(), skala.toFloat()) }, isi, { t -> xy(t).let { PointF(it.x / skala, it.y / skala) } }, rutePerlu = false, panel = false)
+        val atas = (H * isi.posisiY - W * 0.31f).toInt().coerceIn(0, H - W / 2)
+        return Bitmap.createBitmap(b, 0, atas * skala, W * skala, W / 2 * skala)
+    }
+
     /**
      * Posisi yang diperkirakan [detik] kemudian. Membuat dan mengirim peta makan waktu, jadi yang digambar adalah
      * tempat kamu saat petanya tampil, bukan saat mulai dibuat. Tidak pernah melewati belokan berikutnya.
@@ -187,14 +197,14 @@ object PetaJam {
         return LatLng(isi.posisi.lat + dLat, isi.posisi.lon + dLon)
     }
 
-    private suspend fun peta(ctx: Context, isi: Isi, rinci: Int): Pair<Bitmap, (LatLon) -> PointF>? =
+    private suspend fun peta(ctx: Context, isi: Isi, rinci: Int, skala: Int = 1): Pair<Bitmap, (LatLon) -> PointF>? =
         suspendCancellableCoroutine { lanjut ->
             Handler(Looper.getMainLooper()).post {
                 try {
                     MapLibre.getInstance(ctx.applicationContext)
                     val opsi = MapSnapshotter.Options(W, H)
                         .withStyleJson(gaya(isi, rinci))
-                        .withPixelRatio(1f)
+                        .withPixelRatio(skala.toFloat())
                         .withLogo(false)
                         .withAttribution(false)
                         .withCameraPosition(
@@ -225,7 +235,7 @@ object PetaJam {
         }
     }
 
-    private fun hias(c: Canvas, isi: Isi, xy: (LatLon) -> PointF, rutePerlu: Boolean, panahDiam: Boolean = true) {
+    private fun hias(c: Canvas, isi: Isi, xy: (LatLon) -> PointF, rutePerlu: Boolean, panahDiam: Boolean = true, panel: Boolean = true) {
         val aa = Paint.ANTI_ALIAS_FLAG
         // Rute: bagian yang sudah lewat redup, yang di depan emas dengan garis tepi hitam.
         fun jalur(l: List<LatLon>): Path = Path().apply { l.forEachIndexed { i, t -> val p = xy(t); if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) } }
@@ -257,10 +267,11 @@ object PetaJam {
         c.drawPath(panah, garis(3f, Color.BLACK))
         }
 
+        if (!panel) return
         // Panel atas (jam digital di y 21-77) dan bawah berwarna rata: tajam di layar kecil dan hemat ukuran.
-        val panel = Paint(aa).apply { color = 0xFF05060A.toInt() }
-        c.drawRoundRect(114f, 12f, 276f, 86f, 26f, 26f, panel)
-        c.drawRoundRect(12f, H - 116f, W - 12f, H - 12f, 34f, 34f, panel)
+        val latar = Paint(aa).apply { color = 0xFF05060A.toInt() }
+        c.drawRoundRect(114f, 12f, 276f, 86f, 26f, 26f, latar)
+        c.drawRoundRect(12f, H - 116f, W - 12f, H - 12f, 34f, 34f, latar)
         val x = if (isi.panah.isEmpty()) 34f else 120f
         if (isi.panah.isNotEmpty()) {
             c.drawRoundRect(24f, H - 104f, 104f, H - 24f, 26f, 26f, Paint(aa).apply { color = EMAS })
