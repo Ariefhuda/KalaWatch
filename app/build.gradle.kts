@@ -19,8 +19,8 @@ android {
         applicationId = "com.kalawatch"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.9.0-beta"
+        versionCode = 2
+        versionName = "1.0.0"
     }
 
     signingConfigs {
