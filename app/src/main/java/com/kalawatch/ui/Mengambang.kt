@@ -42,6 +42,7 @@ fun LayarMengambang() {
     val sesi by NavRepository.sesi.collectAsState()
     val k by NavRepository.kemajuan.collectAsState()
     val ulang by NavRepository.menghitungUlang.collectAsState()
+    val macet by NavRepository.macet.collectAsState()
     val rekam by Rekam.kini.collectAsState()
     val s = sesi; val r = rekam
     Column(Modifier.fillMaxSize().background(Malam)) {
@@ -58,13 +59,18 @@ fun LayarMengambang() {
                     fontSize = 11.sp, color = Siang, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+        val sepanjang = k?.sepanjang ?: 0.0
+        val depan = macet?.takeIf { s != null && it.rute === s.rute }?.diDepan(sepanjang).orEmpty()
+        depan.firstOrNull { it.penting && it.mulai - sepanjang < 3_000 }?.let {
+            Text(com.kalawatch.data.kalimatMacet(it, sepanjang).first, Modifier.fillMaxWidth().background(Bahaya).padding(horizontal = 10.dp, vertical = 3.dp), color = Malam, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
         val jejak = remember(r?.titik?.size, s == null) { if (s == null && r != null && r.titik.size >= 2) Rute(r.rute, r.jarakM, 0.0, emptyList()) else null }
         val p = posisi
         NeonMap(
             kendali, if (s != null) k?.titikDiRute ?: p?.titik else p?.titik,
             if (s != null) p?.arah ?: k?.arahRute?.toFloat() ?: 0f else p?.arah ?: 0f,
             s?.rute ?: jejak, s?.tujuan, k?.manuver?.lokasi?.takeIf { s != null }, navigasi = s != null,
-            Modifier.weight(1f).fillMaxWidth(), lapisan = lapisan, zoomNavigasi = 16.2,
+            Modifier.weight(1f).fillMaxWidth(), lapisan = lapisan, zoomNavigasi = 16.2, macet = depan.map { it.titik },
         ) {}
     }
 }

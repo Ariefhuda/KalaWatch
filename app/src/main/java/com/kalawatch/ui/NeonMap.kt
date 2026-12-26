@@ -105,6 +105,7 @@ fun NeonMap(
     lapisan: Lapisan = Lapisan(),
     akurasi: Float? = null,
     zoomNavigasi: Double = 17.3,
+    macet: List<List<LatLon>> = emptyList(),
     onTekanLama: (LatLon) -> Unit,
 ) {
     val context = LocalContext.current
@@ -204,6 +205,13 @@ fun NeonMap(
         s.getSourceAs<GeoJsonSource>(SUMBER_RUTE)?.setGeoJson(FeatureCollection.fromFeatures(fitur))
     }
 
+    LaunchedEffect(style, macet) {
+        val s = style?.takeIf { it.isFullyLoaded } ?: return@LaunchedEffect
+        s.getSourceAs<GeoJsonSource>(SUMBER_MACET)?.setGeoJson(FeatureCollection.fromFeatures(macet.filter { it.size >= 2 }.map { r ->
+            Feature.fromGeometry(LineString.fromLngLats(r.map { Point.fromLngLat(it.lon, it.lat) }))
+        }))
+    }
+
     // Nama tempat di sekitar layar, bisa diketuk. Disembunyikan selama navigasi supaya petanya bersih.
     LaunchedEffect(style, bingkai, navigasi) {
         val s = style?.takeIf { it.isFullyLoaded } ?: return@LaunchedEffect
@@ -294,6 +302,7 @@ private const val SUMBER_TEMPAT = "jn-tempat-data"
 private const val LAPIS_TEMPAT = "jn-tempat"
 private const val GAMBAR_TITIK = "jn-titik"
 private const val SUMBER_RUTE = "jn-rute"
+private const val SUMBER_MACET = "jn-rute-macet"
 private const val SUMBER_SAYA = "jn-saya"
 private const val SUMBER_TUJUAN = "jn-tujuan"
 private const val SUMBER_MANUVER = "jn-manuver"
@@ -355,6 +364,7 @@ private fun tambahLapisan(s: Style, kepadatan: Float, terang: Boolean) {
     }
 
     s.addSource(GeoJsonSource(SUMBER_RUTE))
+    s.addSource(GeoJsonSource(SUMBER_MACET))
     s.addSource(GeoJsonSource(SUMBER_TUJUAN))
     s.addSource(GeoJsonSource(SUMBER_MANUVER))
     s.addSource(GeoJsonSource(SUMBER_SAYA))
@@ -392,6 +402,7 @@ private fun tambahLapisan(s: Style, kepadatan: Float, terang: Boolean) {
             *bulat, PropertyFactory.lineColor(if (terang) "#E09A00" else "#FFD466"), PropertyFactory.lineWidth(lebar(1f)),
         ),
     )
+    s.addLayer(LineLayer("jn-rute-macet", SUMBER_MACET).withProperties(*bulat, PropertyFactory.lineColor("#FF3B4E"), PropertyFactory.lineWidth(lebar(1f))))
     s.addLayer(
         CircleLayer("jn-manuver", SUMBER_MANUVER).withProperties(
             PropertyFactory.circleColor("#F6C453"), PropertyFactory.circleRadius(7f),

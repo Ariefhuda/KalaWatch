@@ -23,6 +23,8 @@ object NavRepository {
     val sesi = MutableStateFlow<Sesi?>(null)
     val kemajuan = MutableStateFlow<Kemajuan?>(null)
     val menghitungUlang = MutableStateFlow(false)
+    /** Kemacetan di rute yang sedang dilihat atau dijalani; null = tidak dicek. */
+    val macet = MutableStateFlow<com.kalawatch.data.KabarMacet?>(null)
 }
 
 /** Pengaturan kecil, disimpan di SharedPreferences. */
@@ -79,6 +81,9 @@ class Pengaturan(context: Context) {
     var kunciMacet: String
         get() = sp.getString("kunci_macet", null).orEmpty()
         set(v) = sp.edit().putString("kunci_macet", v.trim()).apply()
+
+    /** Kunci untuk mengecek kemacetan di rute, atau null kalau dimatikan atau tidak berlaku untuk [m]. */
+    fun kunciRute(m: Moda): String? = kunciMacet.takeIf { macet && it.isNotEmpty() && m == Moda.KENDARAAN }
 
     var moda: Moda
         get() = runCatching { Moda.valueOf(sp.getString("moda", null) ?: "") }.getOrDefault(Moda.KENDARAAN)

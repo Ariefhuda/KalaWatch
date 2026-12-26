@@ -99,6 +99,7 @@ fun MapScreen(vm: MainViewModel) {
     val sesi by NavRepository.sesi.collectAsState()
     val kemajuan by NavRepository.kemajuan.collectAsState()
     val menghitungUlang by NavRepository.menghitungUlang.collectAsState()
+    val macet by NavRepository.macet.collectAsState()
     val kendali = remember { KendaliPeta() }
     var bukaLapisan by remember { mutableStateOf(false) }
     var lapisan by remember { mutableStateOf(vm.pengaturan.lapisan()) }
@@ -120,7 +121,7 @@ fun MapScreen(vm: MainViewModel) {
         onDispose { daur.lifecycle.removeObserver(o); com.kalawatch.nav.PetaBebas.tutup() }
     }
     val keadaanJam by com.kalawatch.link.Jam.keadaan.collectAsState()
-    LaunchedEffect(posisi, vm.pratinjau, navigasi, keadaanJam.tahap) {
+    LaunchedEffect(posisi, vm.pratinjau, navigasi, keadaanJam.tahap, macet) {
         kotlinx.coroutines.delay(400)
         posisi?.let { com.kalawatch.nav.PetaBebas.perbarui(context, it, vm.pratinjau, vm.tujuan?.nama, kompas) }
     }
@@ -149,6 +150,7 @@ fun MapScreen(vm: MainViewModel) {
             posisi = if (navigasi) kemajuan?.titikDiRute ?: posisi?.titik else posisi?.titik,
             arah = arah,
             rute = sesi?.rute ?: vm.pratinjau,
+            macet = macet?.takeIf { it.rute === (sesi?.rute ?: vm.pratinjau) }?.diDepan(if (navigasi) kemajuan?.sepanjang ?: 0.0 else 0.0)?.map { it.titik }.orEmpty(),
             tujuan = sesi?.tujuan ?: vm.tujuan?.lokasi,
             manuver = kemajuan?.manuver?.lokasi?.takeIf { navigasi },
             navigasi = navigasi,
@@ -160,10 +162,13 @@ fun MapScreen(vm: MainViewModel) {
         )
 
         if (navigasi) {
-            PanelPetunjuk(
-                kemajuan, menghitungUlang,
-                Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(12.dp),
-            )
+            Column(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(12.dp)) {
+                PanelPetunjuk(kemajuan, menghitungUlang)
+                val s = kemajuan?.sepanjang ?: 0.0
+                macet?.takeIf { it.rute === sesi?.rute && !menghitungUlang }?.diDepan(s)?.firstOrNull { it.penting }?.let {
+                    Spacer(Modifier.height(8.dp)); BilahMacet(it, s)
+                }
+            }
             Column(
                 Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp),
                 horizontalAlignment = Alignment.End,
@@ -257,7 +262,7 @@ private fun LembarLapisan(p: com.kalawatch.nav.Pengaturan, onUbah: (Lapisan) -> 
             Pilihan(listOf(false to "Malam", true to "Siang"), terang) { terang = it; p.petaTerang = it; onUbah(p.lapisan()) }
             Spacer(Modifier.height(8.dp))
             Saklar("Gedung 3D", "Bentuk tapak asli dari OpenStreetMap", gedung) { gedung = it; p.gedung3d = it; onUbah(p.lapisan()) }
-            Saklar("Kemacetan", "Hijau lancar, merah macet. Data langsung dari TomTom", macet) { macet = it; p.macet = it; onUbah(p.lapisan()) }
+            Saklar("Kemacetan", "Hijau lancar, merah macet. Selama navigasi, jam bergetar kalau ada macet di rutemu. Data langsung dari TomTom", macet) { macet = it; p.macet = it; onUbah(p.lapisan()) }
             if (macet) {
                 Text("Perlu kunci TomTom gratis atas namamu sendiri. Daftar, salin API key-nya, lalu tempel di sini.", color = TeksRedup, fontSize = 13.sp)
                 Spacer(Modifier.height(8.dp))
@@ -434,9 +439,21 @@ private fun PanelRute(vm: MainViewModel) {
             t != null -> {
                 Text(t.nama, color = Teks, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (r != null) {
-                    val tiba = java.text.SimpleDateFormat("HH.mm", java.util.Locale.ROOT).format(java.util.Date(System.currentTimeMillis() + (r.durasi * 1000).toLong()))
-                    Text("${formatDurasi(r.durasi)}, ${formatJarak(r.jarak)}", color = Limau, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                    Text("Tiba sekitar $tiba, tanpa hitungan macet", color = TeksRedup, fontSize = 13.sp)
+                    val kabar by NavRepository.macet.collectAsState()
+                    val m = kabar?.takeIf { it.rute === r }
+                    val tunda = m?.tunda(0.0) ?: 0.0
+                    val tiba = java.text.SimpleDateFormat("HH.mm", java.util.Locale.ROOT).format(java.util.Date(System.currentTimeMillis() + ((r.durasi + tunda) * 1000).toLong()))
+                    Text("${formatDurasi(r.durasi + tunda)}, ${formatJarak(r.jarak)}", color = Limau, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    Text(
+                        "Tiba sekitar $tiba, " + when {
+                            m == null -> "tanpa hitungan macet"
+                            tunda >= 30 -> "termasuk macet ${formatDurasi(tunda)}"
+                            else -> "lalu lintas lancar"
+                        }, color = TeksRedup, fontSize = 13.sp,
+                    )
+                    m?.ruas?.filter { it.penting }?.maxByOrNull { if (it.jenis == com.kalawatch.data.JenisMacet.DITUTUP) Int.MAX_VALUE else it.tunda }?.let {
+                        Spacer(Modifier.height(8.dp)); BilahMacet(it, 0.0)
+                    }
                 } else {
                     Text("Rute belum tersedia", color = TeksRedup)
                 }
@@ -471,8 +488,6 @@ private fun LembarPengaturan(vm: MainViewModel, onTutup: () -> Unit) {
     var dekat by remember { mutableStateOf(p.hanyaDekat) }
     var teks by remember { mutableStateOf(p.teksSaja) }
     var apung by remember { mutableStateOf(p.petaMengambang) }
-    val set = remember { com.kalawatch.link.Setelan(context) }
-    var getar by remember { mutableStateOf(set.getarArah) }
 
     ModalBottomSheet(onDismissRequest = onTutup, containerColor = Latar) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
@@ -487,12 +502,6 @@ private fun LembarPengaturan(vm: MainViewModel, onTutup: () -> Unit) {
             Spacer(Modifier.height(14.dp))
             Saklar("Kirim petunjuk ke jam", "Jam bergetar menjelang belokan", kirim) { kirim = it; p.kirimKeJam = it }
             Saklar("Peta 3D di layar jam", "Tampilan jam jadi peta saat layar peta ini terbuka dan selama navigasi. Saat navigasi getar cukup sekali sebelum belok, supaya peta tidak tertutup", peta) { peta = it; p.petaWatchface = it }
-            Saklar("Getar beda kiri dan kanan", "Percobaan. Kiri satu getar panjang, kanan dua getar pendek, memakai getar cari jam. Coba dulu di bawah", getar) { getar = it; set.getarArah = it }
-            if (getar) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                fun coba(x: com.kalawatch.link.Getar.Pola) { if (!com.kalawatch.link.Getar.kirim(x)) Toast.makeText(context, "Jam belum tersambung", Toast.LENGTH_SHORT).show() }
-                OutlinedButton(onClick = { coba(com.kalawatch.link.Getar.Pola.KIRI) }, Modifier.weight(1f)) { Text("Coba kiri", color = Teks) }
-                OutlinedButton(onClick = { coba(com.kalawatch.link.Getar.Pola.KANAN) }, Modifier.weight(1f)) { Text("Coba kanan", color = Teks) }
-            }
             Saklar("Peta mengambang", "Tekan tombol beranda saat navigasi atau merekam, petanya mengecil dan tetap terlihat di atas aplikasi lain", apung) { apung = it; p.petaMengambang = it }
             Saklar("Hanya saat belokan dekat", "Jam bergetar sekali, tepat sebelum belok", dekat) { dekat = it; p.hanyaDekat = it }
             Saklar("Tanpa emoji", "Pakai kalau panah tampil sebagai kotak di jam", teks) { teks = it; p.teksSaja = it }

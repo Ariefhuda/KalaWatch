@@ -185,6 +185,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         mencari = false; memuatRute = false; kabarCari = null; kelompok = null; bisaLengkap = false
         tujuan = null
         pratinjau = null
+        if (NavRepository.sesi.value == null) NavRepository.macet.value = null
         kataCari = ""
         hasilCari = emptyList()
     }
@@ -204,6 +205,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .onSuccess { pratinjau = it }
                 .onFailure { pesan = it.message ?: "Gagal menghitung rute" }
             memuatRute = false
+            // Rutenya sudah bisa dipakai; kabar macet menyusul.
+            val r = pratinjau; val kunci = pengaturan.kunciRute(moda)
+            if (r != null && kunci != null) runCatching { com.kalawatch.data.MacetRute.ambil(kunci, com.kalawatch.data.GarisRute(r)) }
+                .onSuccess { if (pratinjau === r) NavRepository.macet.value = it }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; com.kalawatch.link.Jam.log("Cek macet gagal: ${it.message}") }
         }
     }
 

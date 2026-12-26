@@ -9,7 +9,8 @@ Sejauh ini baru diuji pada satu jam (Redmi Watch 3, model M2216W1, firmware 1.1.
 ## Yang bisa dilakukan
 
 - **Peta di jam.** Saat tab Arah terbuka, navigasi, atau rekam olahraga, tampilan jam berganti menjadi peta 3D dengan pin tujuan, lalu dikembalikan setelah selesai.
-- **Arah.** Cari tempat, pilih titik di peta, tempel link lokasi di kolom cari, atau bagikan lokasi dari Google Maps atau WhatsApp ke Kala Watch. Peta di HP punya mode malam dan siang, gedung 3D, dan lapisan kemacetan (perlu kunci TomTom sendiri, belum diuji). Petunjuk belokan dikirim ke jam. Petunjuk dari navigasi Google Maps juga bisa diteruskan.
+- **Arah.** Cari tempat, pilih titik di peta, tempel link lokasi di kolom cari, atau bagikan lokasi dari Google Maps atau WhatsApp ke Kala Watch. Peta di HP punya mode malam dan siang, gedung 3D, dan lapisan kemacetan. Petunjuk belokan dikirim ke jam. Petunjuk dari navigasi Google Maps juga bisa diteruskan.
+- **Macet di rute.** Selama navigasi kendaraan, sisa rute dicek tiap dua menit. Macet, perbaikan, dan penutupan jalan muncul di HP, digambar merah di peta HP dan jam, dan jam bergetar sekali saat sudah dekat. Waktu tibanya ikut dihitung. Perlu kunci TomTom gratis milikmu sendiri.
 - **Tetap terlihat di HP.** Kalau aplikasi ditinggalkan saat navigasi atau merekam, petanya mengecil dan mengambang di atas aplikasi lain. Notifikasinya juga berisi peta. Ada petak pengaturan cepat, pintasan di ikon, dan widget layar utama.
 - **Olahraga.** Rekam lari, jalan, dan sepeda dengan GPS HP. Olahraga yang direkam jam ikut masuk, lengkap dengan jalur GPS. Bisa diekspor ke GPX, termasuk detaknya.
 - **Analisis olahraga.** Grafik detak per detik, waktu di tiap zona, beban latihan, dan seberapa cepat detak turun setelah puncak.
@@ -23,7 +24,8 @@ Sejauh ini baru diuji pada satu jam (Redmi Watch 3, model M2216W1, firmware 1.1.
 
 - Peta di jam diperbarui sekitar tiap 2 sampai 3 detik selama bergerak, karena setiap pembaruan mengirim satu tampilan jam baru. Di antaranya, panah posisi meluncur sesuai kecepatanmu (5 gambar per detik). Peta tidak bisa digeser dari jam, karena jam ini menolak pemasangan aplikasi. Notifikasi yang masuk menutupi peta dan menunda pembaruannya sekitar 10 detik.
 - Firmware 1.1.40 menolak alarm dari HP. Alarm Kala Watch disimpan di HP dan menggetarkan jam. Kalau jam terputus, HP yang berbunyi.
-- Firmware 1.1.40 tidak punya getaran khusus. Pembeda getar kiri dan kanan memakai getar "cari jam", masih percobaan, dan mati sampai kamu nyalakan.
+- Firmware 1.1.40 tidak punya getaran khusus, jadi belok kiri dan kanan tidak bisa dibedakan dari getarnya.
+- Peringatan macet memakai kejadian yang dilaporkan TomTom. Jalan yang sekadar padat bisa berwarna merah di peta tanpa peringatan. Rutenya tidak otomatis dialihkan.
 - Skor kesiapan dan beban latihan memakai rumus sederhana buatan sendiri atau yang umum dipakai, dan belum divalidasi secara klinis. Rumusnya ada di `Kesiapan.kt` dan `Latihan.kt`.
 - Oksigen darah tidak bisa diukur otomatis di jam ini. Ukur dari jamnya, hasilnya ikut tersinkron.
 - Lokasi langsung (live location) Google Maps dan WhatsApp tidak bisa dibaca. Minta pin biasa.
@@ -49,7 +51,7 @@ Data kesehatan, rute, dan kunci jam hanya disimpan di HP dan tidak ikut cadangan
 | Rute | Titik awal dan tujuan | OSRM (FOSSGIS) |
 | Cari tempat | Kata pencarian dan perkiraan wilayah (sekitar 1 km) | Photon (komoot), dan Nominatim saat tombol cari ditekan |
 | Pilih titik di peta | Koordinat titik itu (sekitar 10 m), untuk mencari namanya | Photon (komoot) |
-| Lapisan kemacetan, kalau dinyalakan | Wilayah peta yang dilihat dan kunci TomTom milikmu | TomTom |
+| Kemacetan, kalau dinyalakan | Wilayah peta yang dilihat, rute kendaraanmu, dan kunci TomTom milikmu | TomTom |
 | Tempat di sekitar | Perkiraan lokasi (sekitar 100 m) dan jenis tempat | Photon (komoot) |
 | Cuaca | Lokasi yang dibulatkan ke sekitar 1 km | Open-Meteo |
 | Tautan pendek Google Maps | Tautannya | Google |

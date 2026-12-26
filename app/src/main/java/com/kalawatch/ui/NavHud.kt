@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Watch
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -84,6 +85,23 @@ fun PanelPetunjuk(k: Kemajuan?, menghitungUlang: Boolean, modifier: Modifier = M
                     }
                 }
             }
+        }
+    }
+}
+
+/** Macet, perbaikan, atau penutupan jalan terdekat di rute. */
+@Composable
+fun BilahMacet(r: com.kalawatch.data.RuasMacet, sepanjang: Double, modifier: Modifier = Modifier) {
+    val (judul, isi) = com.kalawatch.data.kalimatMacet(r, sepanjang)
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Bahaya).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.Warning, null, Modifier.size(24.dp), tint = Latar)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(judul, color = Latar, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            if (isi.isNotEmpty()) Text(isi, color = Latar, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

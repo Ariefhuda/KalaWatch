@@ -181,6 +181,21 @@ class MainActivity : ComponentActivity() {
             Jam.log("Pratinjau lari tersimpan")
         }
         if (i?.getBooleanExtra("uji_ekspor", false) == true) lifecycleScope.launch { eksporCsv(this@MainActivity); Jam.log("Ekspor selesai") }
+        // Macet buatan di rute yang sedang dilihat atau dijalani, untuk melihat tampilannya.
+        if (i?.getBooleanExtra("contoh_macet", false) == true) (com.kalawatch.nav.NavRepository.sesi.value?.rute ?: vm.pratinjau)?.let { val m = contohMacet(it, 600.0, 1_500.0); com.kalawatch.nav.NavRepository.macet.value = m
+            val (judul, isi) = com.kalawatch.data.kalimatMacet(m.ruas[0], 0.0); com.kalawatch.watch.WatchNotifier(this).kirim("🚧 $judul", isi)
+        }
+        // Mengecek kemacetan beberapa rute contoh di kota (koordinat umum). Kuncinya tidak pernah dicatat.
+        if (i?.getBooleanExtra("uji_macet", false) == true) lifecycleScope.launch {
+            val kunci = com.kalawatch.nav.Pengaturan(this@MainActivity).kunciRute(com.kalawatch.data.Moda.KENDARAAN) ?: return@launch Jam.log("Uji macet: tidak ada kunci")
+            fun l(a: Double, b: Double) = com.kalawatch.geo.LatLon(a, b)
+            for ((n, d, k) in listOf(Triple("Medan", l(3.5897, 98.6738), l(3.5370, 98.6930)), Triple("Medan timur", l(3.6200, 98.6600), l(3.5752, 98.7200)), Triple("Jakarta", l(-6.1754, 106.8272), l(-6.2615, 106.8106)))) runCatching {
+                val g = com.kalawatch.data.GarisRute(com.kalawatch.data.RoutingClient.rute(d, k, com.kalawatch.data.Moda.KENDARAAN))
+                val m = com.kalawatch.data.MacetRute.ambil(kunci, g)
+                Jam.log("Uji macet $n: ${g.panjang.toInt()} m, ${m.ruas.size} ruas")
+                m.ruas.forEach { Jam.log("  ${it.mulai.toInt()}..${it.akhir.toInt()} ${it.jenis} ${it.tunda} dtk, ${it.jalan}") }
+            }.onFailure { Jam.log("Uji macet $n gagal: ${it.message}") }
+        }
         if (i?.getBooleanExtra("pratinjau_widget", false) == true) lifecycleScope.launch {
             val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { WidgetHari.tampilan(applicationContext) }
             val d = resources.displayMetrics.density; val w = (320 * d).toInt(); val h = (130 * d).toInt()
@@ -204,6 +219,7 @@ class MainActivity : ComponentActivity() {
             val rute = runCatching { com.kalawatch.data.RoutingClient.rute(dari, ke, com.kalawatch.data.Moda.KENDARAAN) }
                 .onFailure { Jam.log("Rute contoh gagal: ${it.message}") }.getOrNull() ?: return@launch
             val mesin = com.kalawatch.nav.NavEngine(rute)
+            if (com.kalawatch.nav.NavRepository.sesi.value == null) com.kalawatch.nav.NavRepository.macet.value = contohMacet(rute, 180.0, 520.0)
             if (!kirim) {
                 val b = com.kalawatch.nav.PetaJam.gambar(this@MainActivity, com.kalawatch.nav.isiPetaJam(rute, mesin.perbarui(rute.titik.first()), false, 0.0, 0))
                 java.io.File(getExternalFilesDir(null), "pratinjau.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
@@ -223,6 +239,11 @@ class MainActivity : ComponentActivity() {
             Jam.log("Simulasi peta selesai")
         }
         if (kirim) simulasi = job
+    }
+
+    private fun contohMacet(r: com.kalawatch.data.Rute, a: Double, b: Double): com.kalawatch.data.KabarMacet {
+        val g = com.kalawatch.data.GarisRute(r); val z = minOf(b, g.panjang)
+        return com.kalawatch.data.KabarMacet(r, listOf(com.kalawatch.data.RuasMacet(a, z, 240, com.kalawatch.data.JenisMacet.MACET, g.jalan(a, z), g.potong(a, z))))
     }
 
     private fun titikPadaJarak(t: List<com.kalawatch.geo.LatLon>, meter: Double): com.kalawatch.geo.LatLon {

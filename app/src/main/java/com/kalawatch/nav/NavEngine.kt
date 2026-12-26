@@ -23,6 +23,8 @@ data class Kemajuan(
     val arahRute: Double,
     val keluarJalur: Boolean,
     val tiba: Boolean,
+    /** Meter yang sudah ditempuh dari awal rute. */
+    val sepanjang: Double = 0.0,
 )
 
 /**
@@ -89,6 +91,7 @@ class NavEngine(val rute: Rute) {
             arahRute = arah(titik[ruas], titik[ruas + 1]),
             keluarJalur = !tiba && hitungMelenceng >= 3,
             tiba = tiba,
+            sepanjang = sepanjang,
         )
     }
 

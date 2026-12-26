@@ -79,6 +79,54 @@ class NavService : Service() {
         // jam cukup diingatkan sekali, tepat sebelum belok. Panah dan jaraknya sudah ada di peta.
         aturan = AturanPeringatan(sesi.moda.ambang, p.hanyaDekat || petaTampil())
         selesai = false
+        pantauMacet(sesi)
+    }
+
+    private val aturanMacet = com.kalawatch.data.AturanMacet()
+    private var tugasMacet: kotlinx.coroutines.Job? = null
+    private var ringkasanMacet = false
+
+    /** Selama navigasi, kemacetan di sisa rute dicek tiap dua menit. */
+    private fun pantauMacet(sesi: Sesi) {
+        tugasMacet?.cancel()
+        val kunci = Pengaturan(this).kunciRute(sesi.moda) ?: return
+        tugasMacet = scope.launch {
+            val garis = com.kalawatch.data.GarisRute(sesi.rute)
+            while (true) {
+                val dari = NavRepository.kemajuan.value?.takeIf { NavRepository.sesi.value?.rute === sesi.rute }?.sepanjang ?: 0.0
+                try {
+                    val k = com.kalawatch.data.MacetRute.ambil(kunci, garis, dari)
+                    NavRepository.macet.value = k
+                    com.kalawatch.link.Jam.log("Macet di rute: ${k.ruas.size} ruas, ${k.ruas.sumOf { it.tunda }} detik")
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: com.kalawatch.data.MacetRute.Ditolak) {
+                    com.kalawatch.link.Jam.log("Cek macet berhenti: ${e.message}"); return@launch
+                } catch (e: Exception) {
+                    // Tanpa internet kabar lama tetap dipakai; dicoba lagi di putaran berikutnya.
+                    com.kalawatch.link.Jam.log("Cek macet gagal: ${e.message}")
+                }
+                delay(120_000)
+            }
+        }
+    }
+
+    /** Jam bergetar sekali untuk tiap macet di depan. Ditunda kalau belokan sudah dekat, supaya petunjuk beloknya tidak tertimpa. */
+    private fun ingatkanMacet(kabar: com.kalawatch.data.KabarMacet, k: Kemajuan, pos: Posisi) {
+        if (k.jarakKeManuver < maxOf(120.0, pos.kecepatan * 12.0)) return
+        val tanda = if (Pengaturan(this).teksSaja) "" else "🚧 "
+        aturanMacet.periksa(kabar, k.sepanjang, pos.kecepatan.toDouble())?.let {
+            val (judul, isi) = com.kalawatch.data.kalimatMacet(it, k.sepanjang)
+            jam.kirim(tanda + judul, isi)
+            ringkasanMacet = true
+            return
+        }
+        // Di awal perjalanan: satu ringkasan kalau macetnya masih jauh.
+        if (ringkasanMacet) return
+        ringkasanMacet = true
+        val r = kabar.diDepan(k.sepanjang).firstOrNull { it.penting } ?: return
+        val (judul, isi) = com.kalawatch.data.kalimatMacet(r, k.sepanjang)
+        jam.kirim(tanda + judul, "$isi\nTiba lebih lambat sekitar ${formatDurasi(kabar.tunda(k.sepanjang))}")
     }
 
     private fun petaTampil() = Pengaturan(this).petaWatchface && com.kalawatch.link.Jam.siap
@@ -87,7 +135,9 @@ class NavService : Service() {
         NavRepository.posisi.value = pos
         val m = mesin ?: return
         if (selesai || NavRepository.menghitungUlang.value) return
-        val k = m.perbarui(pos.titik, pos.akurasi)
+        val mentah = m.perbarui(pos.titik, pos.akurasi)
+        val kabar = NavRepository.macet.value?.takeIf { it.rute === m.rute }
+        val k = if (kabar == null) mentah else mentah.copy(sisaDetik = mentah.sisaDetik + kabar.tunda(mentah.sepanjang))
         NavRepository.kemajuan.value = k
 
         when {
@@ -101,31 +151,19 @@ class NavService : Service() {
             else -> {
                 val peringatan = aturan?.periksa(k.langkahBerikut, k.jarakKeManuver) != null
                 perbaruiPetaJam(k, paksa = peringatan, pos)
-                if (peringatan) ingatkan(
-                    k,
+                if (peringatan) jam.kirimManuver(
+                    k.manuver, k.jarakKeManuver,
                     "Sisa ${formatJarak(k.sisaJarak)}, tiba ${java.text.SimpleDateFormat("HH.mm", java.util.Locale.ROOT).format(java.util.Date(System.currentTimeMillis() + (k.sisaDetik * 1000).toLong()))}",
                 )
+                if (kabar != null && !peringatan) ingatkanMacet(kabar, k, pos)
                 NavRepository.sesi.value?.let { gambar.minta(isiPetaJam(it.rute, k, false, pos.kecepatan.toDouble(), pos.waktu)) }
                 perbaruiStatus(
                     "${formatJarak(k.jarakKeManuver)} · ${kalimatLengkap(k.manuver)}",
-                    "Sisa ${formatJarak(k.sisaJarak)} · ${formatDurasi(k.sisaDetik)}",
+                    kabar?.diDepan(k.sepanjang)?.firstOrNull { it.penting && it.mulai - k.sepanjang < 5_000 }?.let { com.kalawatch.data.kalimatMacet(it, k.sepanjang).toList().joinToString(" · ") }
+                        ?: "Sisa ${formatJarak(k.sisaJarak)} · ${formatDurasi(k.sisaDetik)}",
                 )
             }
         }
-    }
-
-    /** Dengan getar arah, peta di jam tidak perlu ditutup notifikasi. Kalau jam terputus, notifikasinya tetap dikirim. */
-    private fun ingatkan(k: Kemajuan, sisa: String) {
-        val biasa = { jam.kirimManuver(k.manuver, k.jarakKeManuver, sisa) }
-        if (!petaTampil() || !Pengaturan(this).kirimKeJam || !com.kalawatch.link.Setelan(this).getarArah) { biasa(); return }
-        val terkirim = com.kalawatch.link.Getar.kirim(
-            when (panahDari(k.manuver)) {
-                Panah.KIRI, Panah.AGAK_KIRI, Panah.TAJAM_KIRI -> com.kalawatch.link.Getar.Pola.KIRI
-                Panah.KANAN, Panah.AGAK_KANAN, Panah.TAJAM_KANAN -> com.kalawatch.link.Getar.Pola.KANAN
-                else -> com.kalawatch.link.Getar.Pola.LAIN
-            },
-        )
-        if (!terkirim) biasa()
     }
 
     private var petaPertama = true
@@ -193,6 +231,7 @@ class NavService : Service() {
         if (!Rekam.aktif && !PetaBebas.aktif) com.kalawatch.link.WatchfaceNav.selesai()
         NavRepository.sesi.value = null
         NavRepository.kemajuan.value = null
+        NavRepository.macet.value = null
         NavRepository.menghitungUlang.value = false
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -234,5 +273,6 @@ fun isiPetaJam(rute: com.kalawatch.data.Rute, k: Kemajuan, teksSaja: Boolean, ke
         waktu = waktu,
         meterKeBelokan = k.jarakKeManuver,
         tujuan = rute.titik.lastOrNull(),
+        macet = NavRepository.macet.value?.takeIf { it.rute === rute }?.diDepan(k.sepanjang)?.map { it.titik }.orEmpty(),
     )
 }

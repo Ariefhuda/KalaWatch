@@ -55,11 +55,6 @@ class Setelan(ctx: Context) {
         get() = sp.getBoolean("kabar_pagi", true)
         set(v) = sp.edit().putBoolean("kabar_pagi", v).apply()
 
-    /** Kiri dan kanan dibedakan lewat pola getar; saat peta tampil tidak ada notifikasi yang menutupinya. */
-    var getarArah: Boolean
-        get() = sp.getBoolean("getar_arah", false)
-        set(v) = sp.edit().putBoolean("getar_arah", v).apply()
-
     var modePelatih: com.kalawatch.sehat.ModePelatih
         get() = runCatching { com.kalawatch.sehat.ModePelatih.valueOf(sp.getString("pelatih", null) ?: "") }.getOrDefault(com.kalawatch.sehat.ModePelatih.MATI)
         set(v) = sp.edit().putString("pelatih", v.name).apply()

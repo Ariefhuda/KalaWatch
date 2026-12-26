@@ -25,6 +25,7 @@ object PetaBebas {
     private var tahu = false
     private var terakhir: LatLon? = null
     private var ruteTerakhir: Rute? = null
+    private var macetTerakhir: Any? = null
 
     /** true selama layar Arah terbuka, dan sebentar sesudahnya supaya pindah layar sekilas tidak mengganti tampilan jam. */
     @Volatile var aktif = false
@@ -55,9 +56,9 @@ object PetaBebas {
         if (baru != null) { arah = if (berputar || p.arah != null || !tahu) baru.toDouble() else arah; tahu = true }
         val bergerak = p.kecepatan > 0.7f
         // GPS di dalam rumah goyang beberapa meter; itu bukan gerakan.
-        val sama = terakhir?.let { jarak(it, p.titik) < maxOf(15f, p.akurasi) } == true && ruteTerakhir === rute
+        val sama = terakhir?.let { jarak(it, p.titik) < maxOf(15f, p.akurasi) } == true && ruteTerakhir === rute && macetTerakhir === NavRepository.macet.value
         if (sama && !bergerak && !berputar && WatchfaceNav.tampil.value) return
-        terakhir = p.titik; ruteTerakhir = rute
+        terakhir = p.titik; ruteTerakhir = rute; macetTerakhir = NavRepository.macet.value
         WatchfaceNav.perbarui(ctx, isi(p, arah, rute, tujuan, tahu))
     }
 
@@ -67,6 +68,7 @@ object PetaBebas {
             rute = rute?.titik.orEmpty(), posisi = p.titik, arah = arah, belokan = null, panah = "",
             jarak = if (rute != null) "${formatJarak(rute.jarak)}, ${formatDurasi(rute.durasi)}" else if (v > 0.7) "${(v * 3.6).roundToInt()} km/jam" else "Kamu di sini",
             keterangan = if (rute != null) "Ke ${tujuan ?: "tujuan"}" else if (tahu) "Menghadap ${mataAngin(arah)}" else "Akurasi ${p.akurasi.roundToInt()} m",
+            macet = NavRepository.macet.value?.takeIf { rute != null && it.rute === rute }?.ruas?.map { it.titik }.orEmpty(),
             kecepatan = v, waktu = p.waktu, tujuan = rute?.titik?.lastOrNull(),
         )
     }

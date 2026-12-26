@@ -65,6 +65,8 @@ object PetaJam {
         val waktu: Long = 0,
         val meterKeBelokan: Double? = null,
         val tujuan: LatLon? = null,
+        /** Bagian rute di depan yang macet, digambar merah. */
+        val macet: List<List<LatLon>> = emptyList(),
     ) {
         val bergerak get() = kecepatan > 0.7
     }
@@ -80,6 +82,7 @@ object PetaJam {
             """{"type":"Feature","properties":{},"geometry":{"type":"LineString","coordinates":[${l.joinToString(",") { "[${it.lon},${it.lat}]" }}]}}"""
         val lewat = garis(sudah)
         val depan = garis(belum)
+        val merah = """{"type":"FeatureCollection","features":[${isi.macet.filter { it.size >= 2 }.joinToString(",") { garis(it) }}]}"""
         fun jalan(id: String, kelas: String, warna: String, lebar: Int) =
             """{"id":"$id","type":"line","source":"o","source-layer":"transportation","filter":["in","class",$kelas],"layout":{"line-cap":"round","line-join":"round"},"paint":{"line-color":"$warna","line-width":$lebar}}"""
         fun rute(id: String, sumber: String, warna: String, lebar: Int) =
@@ -96,9 +99,10 @@ object PetaJam {
             rute("r-lewat", "lewat", "#6B5A32", 10),
             rute("r-tepi", "depan", "#000000", 19),
             rute("r-depan", "depan", "#F6C453", 13),
+            rute("r-macet", "macet", "#FF3B4E", 13),
             """{"id":"gedung","type":"fill-extrusion","source":"o","source-layer":"building","minzoom":13,"layout":{"visibility":"${if (rinci == RINCI_TERAKHIR) "none" else "visible"}"},"paint":{"fill-extrusion-color":"#262C3E","fill-extrusion-base":["coalesce",["get","render_min_height"],0],"fill-extrusion-height":["coalesce",["get","render_height"],6],"fill-extrusion-opacity":1}}""",
         )
-        return """{"version":8,"sources":{"o":{"type":"vector","url":"https://tiles.openfreemap.org/planet"},"lewat":{"type":"geojson","data":$lewat},"depan":{"type":"geojson","data":$depan}},"layers":[${lapisan.joinToString(",")}]}"""
+        return """{"version":8,"sources":{"o":{"type":"vector","url":"https://tiles.openfreemap.org/planet"},"lewat":{"type":"geojson","data":$lewat},"depan":{"type":"geojson","data":$depan},"macet":{"type":"geojson","data":$merah}},"layers":[${lapisan.joinToString(",")}]}"""
     }
 
     /**
@@ -248,6 +252,7 @@ object PetaJam {
             if (sudah.isNotEmpty()) c.drawPath(jalur(sudah), garis(9f, 0xFF5A574F.toInt()))
             c.drawPath(depan, garis(17f, Color.BLACK))
             c.drawPath(depan, garis(11f, EMAS))
+            isi.macet.forEach { c.drawPath(jalur(it), garis(11f, 0xFFFF3B4E.toInt())) }
         }
         isi.belokan?.let {
             val p = xy(it)
