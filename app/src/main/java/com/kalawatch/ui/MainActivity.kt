@@ -38,6 +38,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
     private lateinit var gps: LocationTracker
+    private var lokasiDisimpan = 0L
     private var tabDiminta by mutableStateOf<Tab?>(null)
 
     private val mintaIzin = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -52,7 +53,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         Jam.init(this)
-        gps = LocationTracker(this, 2_000) { if (NavRepository.sesi.value == null) NavRepository.posisi.value = it }
+        gps = LocationTracker(this, 2_000) { p ->
+            if (NavRepository.sesi.value == null) NavRepository.posisi.value = p
+            if (p.waktu - lokasiDisimpan > 60_000 || lokasiDisimpan == 0L) { lokasiDisimpan = p.waktu; com.kalawatch.nav.Pengaturan(this).lokasiTerakhir = p.titik }
+        }
         mintaSemuaIzin()
         tanganiIntent(intent)
 
@@ -126,6 +130,8 @@ class MainActivity : ComponentActivity() {
         // Hanya watchface buatan Kala (ID 1672100xx) yang boleh dihapus lewat perintah ini.
         i?.getStringExtra("hapus_wf")?.takeIf { it.matches(Regex("1672100\\d{2}")) }?.let { Jam.hapusWatchface(it) }
         if (i?.getBooleanExtra("tes_wf_peta", false) == true) tesWatchfacePeta()
+        if (i?.getBooleanExtra("lembar_pembuka", false) == true)
+            java.io.File(getExternalFilesDir(null), "pembuka.png").outputStream().use { lembarPembuka().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         if (i?.getBooleanExtra("pratinjau_wf", false) == true) tesWatchfacePeta(kirim = false)
         if (i?.getBooleanExtra("pratinjau_lari", false) == true) lifecycleScope.launch {
             val l = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.kalawatch.sehat.Gudang.ambil(this@MainActivity).daftarLari().first { it.titik.size > 100 } }
@@ -137,26 +143,43 @@ class MainActivity : ComponentActivity() {
         if (i?.getBooleanExtra("wf_selesai", false) == true) com.kalawatch.link.WatchfaceNav.selesai()
     }
 
-    /** Peta contoh dengan rute sungguhan di pusat Medan. [kirim] false = hanya simpan gambarnya di HP. */
+    private var simulasi: kotlinx.coroutines.Job? = null
+
+    /** Simulasi jalan satu menit di pusat Medan (12 m/detik). [kirim] false = hanya simpan gambar pertamanya di HP. */
     fun tesWatchfacePeta(kirim: Boolean = true) {
-        if (kirim) com.kalawatch.link.WatchfaceNav.tes = true
-        lifecycleScope.launch {
+        if (kirim) { simulasi?.cancel(); com.kalawatch.link.WatchfaceNav.tes = true }
+        val job = lifecycleScope.launch {
             val dari = com.kalawatch.geo.LatLon(3.5897, 98.6738); val ke = com.kalawatch.geo.LatLon(3.5835, 98.6805)
             val rute = runCatching { com.kalawatch.data.RoutingClient.rute(dari, ke, com.kalawatch.data.Moda.KENDARAAN) }
                 .onFailure { Jam.log("Rute contoh gagal: ${it.message}") }.getOrNull() ?: return@launch
-            val pos = rute.titik.first(); val belok = rute.langkah.getOrNull(1)
-            val lanjut = rute.titik.getOrElse(1) { ke }
-            val hasil = FloatArray(2)
-            android.location.Location.distanceBetween(pos.lat, pos.lon, lanjut.lat, lanjut.lon, hasil)
-            val isi = com.kalawatch.nav.PetaJam.Isi(rute.titik, pos, (hasil[1] + 360.0) % 360.0, belok?.lokasi, "➡️",
-                com.kalawatch.geo.formatJarak(rute.langkah.first().jarak), belok?.nama?.ifBlank { null } ?: "Ikuti jalan")
-            if (kirim) com.kalawatch.link.WatchfaceNav.perbarui(this@MainActivity, isi, paksa = true)
-            else {
-                val b = com.kalawatch.nav.PetaJam.gambar(this@MainActivity, isi)
+            val mesin = com.kalawatch.nav.NavEngine(rute)
+            if (!kirim) {
+                val b = com.kalawatch.nav.PetaJam.gambar(this@MainActivity, com.kalawatch.nav.isiPetaJam(rute, mesin.perbarui(rute.titik.first()), false, 0.0, 0))
                 java.io.File(getExternalFilesDir(null), "pratinjau.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
                 Jam.log("Pratinjau peta tersimpan")
+                return@launch
             }
+            for (detik in 0..60) {
+                // Navigasi atau rekaman sungguhan selalu didahulukan.
+                if (com.kalawatch.nav.NavRepository.sesi.value != null || com.kalawatch.nav.Rekam.aktif || !com.kalawatch.link.WatchfaceNav.tes) return@launch
+                val k = mesin.perbarui(titikPadaJarak(rute.titik, detik * 12.0))
+                com.kalawatch.link.WatchfaceNav.perbarui(this@MainActivity, com.kalawatch.nav.isiPetaJam(rute, k, false, 12.0, android.os.SystemClock.elapsedRealtime()), paksa = detik == 0)
+                if (k.tiba) break
+                kotlinx.coroutines.delay(1_000)
+            }
+            Jam.log("Simulasi peta selesai")
         }
+        if (kirim) simulasi = job
+    }
+
+    private fun titikPadaJarak(t: List<com.kalawatch.geo.LatLon>, meter: Double): com.kalawatch.geo.LatLon {
+        var sisa = meter
+        for (i in 1 until t.size) {
+            val d = com.kalawatch.geo.jarak(t[i - 1], t[i])
+            if (sisa <= d) return com.kalawatch.geo.geser(t[i - 1], com.kalawatch.geo.arah(t[i - 1], t[i]), sisa)
+            sisa -= d
+        }
+        return t.last()
     }
 
     private fun mintaSemuaIzin() {

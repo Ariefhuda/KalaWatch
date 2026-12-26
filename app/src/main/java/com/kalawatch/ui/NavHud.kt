@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.Watch
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -89,9 +88,9 @@ fun PanelPetunjuk(k: Kemajuan?, menghitungUlang: Boolean, modifier: Modifier = M
     }
 }
 
-/** Bilah bawah saat navigasi: sisa jarak, waktu tiba, tombol tes jam dan stop. */
+/** Bilah bawah saat navigasi: sisa jarak, waktu tiba, keadaan peta di jam, dan tombol stop. */
 @Composable
-fun BilahPerjalanan(k: Kemajuan?, namaTujuan: String, onTesJam: () -> Unit, onStop: () -> Unit, modifier: Modifier = Modifier) {
+fun BilahPerjalanan(k: Kemajuan?, namaTujuan: String, statusJam: String, petaTampil: Boolean, kecepatan: Float?, onStop: () -> Unit, modifier: Modifier = Modifier) {
     val bentuk = RoundedCornerShape(26.dp)
     Column(
         modifier.fillMaxWidth().clip(bentuk).background(Panel).border(1.dp, PanelTerang, bentuk).padding(18.dp),
@@ -119,10 +118,11 @@ fun BilahPerjalanan(k: Kemajuan?, namaTujuan: String, onTesJam: () -> Unit, onSt
             }
         }
         Spacer(Modifier.padding(top = 10.dp))
-        OutlinedButton(onClick = onTesJam, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
-            Icon(Icons.Filled.Watch, null)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Watch, null, Modifier.size(18.dp), tint = if (petaTampil) Neon else TeksRedup)
             Spacer(Modifier.width(8.dp))
-            Text("Tes kirim ke jam")
+            Text(statusJam, Modifier.weight(1f), color = if (petaTampil) Teks else TeksRedup, fontSize = 14.sp)
+            if (kecepatan != null) Text("${Math.round(kecepatan * 3.6f)} km/jam", color = Teks, fontWeight = FontWeight.Bold, fontSize = 16.sp)
         }
     }
 }

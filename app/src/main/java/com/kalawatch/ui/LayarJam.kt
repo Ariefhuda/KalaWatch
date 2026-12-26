@@ -183,10 +183,10 @@ private fun HalWatchface(kembali: () -> Unit) {
             Jam.pasangWatchface(data) { ok -> info = if (ok) "Watchface terpasang." else "Jam menolak file ini. Bisa jadi penyimpanan jam penuh; hapus salah satu lalu coba lagi." } ?: "Mengirim watchface ke jam…"
     }
     Halaman("Tampilan jam", kembali) {
-        BarisSakelar("Peta 3D di jam", peta, "Saat navigasi dan rekam olahraga, tampilan jam menjadi peta, lalu dikembalikan.") { peta = it; p.petaWatchface = it }
+        BarisSakelar("Peta 3D di jam", peta, "Saat layar Arah terbuka, navigasi, atau rekam olahraga, tampilan jam menjadi peta, lalu dikembalikan.") { peta = it; p.petaWatchface = it }
         if (!PerluJam()) return@Halaman
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TombolGaris("Coba peta", Modifier.weight(1f)) { (ctx as? MainActivity)?.tesWatchfacePeta(); info = "Membuat peta contoh dan mengirimnya. Butuh sekitar setengah menit." }
+            TombolGaris("Coba peta", Modifier.weight(1f)) { (ctx as? MainActivity)?.tesWatchfacePeta(); info = "Simulasi jalan satu menit. Lihat jammu; peta pertama muncul dalam beberapa detik. Biarkan layar ini terbuka." }
             TombolGaris("Kembalikan", Modifier.weight(1f)) { WatchfaceNav.selesai(); info = "Mengembalikan tampilan sebelumnya." }
         }
         info?.let { Text(it, fontSize = 14.sp, color = Emas, lineHeight = 20.sp) }

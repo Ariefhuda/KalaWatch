@@ -6,7 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.kalawatch.data.GeocodeClient
+import com.kalawatch.data.Kelompok
 import com.kalawatch.data.Moda
 import com.kalawatch.data.RoutingClient
 import com.kalawatch.data.Rute
@@ -45,44 +45,131 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var tugasCari: Job? = null
     private var tugasRute: Job? = null
 
+    private val pencari = com.kalawatch.data.Pencari(app)
+    /** Kelompok yang sedang ditampilkan (tombol cepat), null kalau sedang mencari biasa. */
+    var kelompok by mutableStateOf<Kelompok?>(null)
+        private set
+    /** Keterangan di daftar hasil: kosong, gagal, atau null kalau tidak ada yang perlu dikatakan. */
+    var kabarCari by mutableStateOf<String?>(null)
+        private set
+    /** true = tombol "Cari lebih lengkap" masih berguna. */
+    var bisaLengkap by mutableStateOf(false)
+        private set
+    var riwayat by mutableStateOf(pengaturan.bacaTempat("riwayat"))
+        private set
+    var rumah by mutableStateOf(pengaturan.bacaTempat("rumah").firstOrNull())
+        private set
+    var kerja by mutableStateOf(pengaturan.bacaTempat("kerja").firstOrNull())
+        private set
+
+    init { viewModelScope.launch { pencari.siapkan() } }
+
+    /** Posisi sekarang, atau yang terakhir diketahui, supaya hasil tetap dari kota sendiri sebelum GPS siap. */
+    val dekat: LatLon? get() = NavRepository.posisi.value?.titik ?: pengaturan.lokasiTerakhir
+
+    /** Lokasi atau tautan peta yang baru disalin, ditawarkan saat kotak cari dibuka. */
+    var salinan by mutableStateOf<String?>(null)
+        private set
+
+    fun periksaSalinan() {
+        val c = getApplication<Application>().getSystemService(android.content.ClipboardManager::class.java)
+        val teks = runCatching { c.primaryClip?.getItemAt(0)?.text?.toString()?.take(4_000) }.getOrNull()
+        salinan = teks?.takeIf { com.kalawatch.data.TautanLokasi.baca(it) != null }
+    }
+
     fun ubahKata(k: String) {
+        // Tautan atau koordinat yang ditempel langsung dibuka, tidak dicari sebagai kata.
+        if (k.length - kataCari.length > 5 && com.kalawatch.data.TautanLokasi.baca(k) != null) { bukaTautan(k); return }
         kataCari = k
+        kelompok = null
+        kabarCari = null
         tugasCari?.cancel()
-        if (k.trim().length < 3) {
-            hasilCari = emptyList()
-            mencari = false
-            return
-        }
-        // Tunggu pengguna berhenti mengetik dulu (aturan pakai Nominatim: jangan banjiri server).
+        val kata = k.trim()
+        bisaLengkap = kata.length >= 2
+        if (kata.length < 2) { hasilCari = emptyList(); mencari = false; return }
         tugasCari = viewModelScope.launch {
-            delay(700)
             mencari = true
-            runCatching { GeocodeClient.cari(k.trim(), NavRepository.posisi.value?.titik) }
-                .onSuccess { hasilCari = it; if (it.isEmpty()) pesan = "Tempat tidak ditemukan" }
-                .onFailure { pesan = "Gagal mencari: periksa internet" }
-            mencari = false
+            // Data di HP dulu (seketika), lalu dilengkapi dari internet setelah berhenti mengetik.
+            hasilCari = pencari.luring(kata, dekat)
+            delay(350)
+            muat { pencari.cari(kata, dekat) }
         }
+    }
+
+    /** Tombol cari di papan ketik: mesin cari kedua ikut ditanya. */
+    fun cariLengkap() {
+        val kata = kataCari.trim()
+        if (kata.length < 2 || kelompok != null) return
+        if (com.kalawatch.data.TautanLokasi.baca(kata) != null) { bukaTautan(kata); return }
+        tugasCari?.cancel()
+        tugasCari = viewModelScope.launch {
+            mencari = true
+            muat { pencari.cari(kata, dekat, lengkap = true) }
+            bisaLengkap = false
+        }
+    }
+
+    fun cariKelompok(k: Kelompok) {
+        val titik = dekat
+        if (titik == null) { pesan = "Menunggu lokasi GPS"; return }
+        batal()
+        kelompok = k; kataCari = k.label; bisaLengkap = false
+        tugasCari = viewModelScope.launch { mencari = true; muat { pencari.sekitar(k, titik) } }
+    }
+
+    private suspend fun muat(ambil: suspend () -> List<Tempat>) {
+        try {
+            hasilCari = ambil()
+            kabarCari = if (hasilCari.isEmpty()) "Tidak ketemu. Coba nama lain, atau tekan lama di peta." else null
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            kabarCari = "Gagal mencari. Periksa internetmu."
+        }
+        mencari = false
     }
 
     fun pilih(t: Tempat) {
+        tugasCari?.cancel()
+        mencari = false; kabarCari = null; kelompok = null; bisaLengkap = false
         tujuan = t
         hasilCari = emptyList()
         kataCari = t.nama
+        riwayat = (listOf(t) + riwayat.filter { it.nama != t.nama || it.lokasi != t.lokasi }).take(8)
+        pengaturan.simpanTempat("riwayat", riwayat)
         hitungRute()
     }
 
+    /** true = peta sedang digeser untuk memilih titik di tengah layar. */
+    var memilihTitik by mutableStateOf(false)
+    suspend fun tempatDalam(s: Double, b: Double, u: Double, t: Double) = pencari.dalam(s, b, u, t)
+
+    fun hapusRiwayat() { riwayat = emptyList(); pengaturan.simpanTempat("riwayat", riwayat) }
+
+    fun simpanRumah() { tujuan?.let { rumah = it; pengaturan.simpanTempat("rumah", listOf(it)); pesan = "Disimpan sebagai Rumah" } }
+    fun simpanKerja() { tujuan?.let { kerja = it; pengaturan.simpanTempat("kerja", listOf(it)); pesan = "Disimpan sebagai Kampus/Kerja" } }
+
     fun pilihTitik(p: LatLon) {
-        pilih(Tempat(String.format(Locale.US, "Titik %.5f, %.5f", p.lat, p.lon), "Dipilih dari peta", p))
+        memilihTitik = false
+        batal()
+        memuatRute = true
+        tugasCari = viewModelScope.launch {
+            val nama = kotlinx.coroutines.withTimeoutOrNull(2_500) { pencari.namaTitik(p) }
+            memuatRute = false
+            pilih(Tempat(nama ?: String.format(Locale.US, "Titik %.5f, %.5f", p.lat, p.lon), "Dipilih dari peta", p))
+        }
     }
 
     /** Lokasi yang dibagikan dari Google Maps, WhatsApp, atau aplikasi lain. */
     fun bukaTautan(teks: String) {
-        batal()
+        // Lokasi baru yang sengaja dibuka menggantikan navigasi yang sedang jalan.
+        if (NavRepository.sesi.value != null) NavService.stop(getApplication())
+        batal(); salinan = null
         memuatRute = true
-        viewModelScope.launch {
-            runCatching { com.kalawatch.data.TautanLokasi.selesaikan(teks, NavRepository.posisi.value?.titik) }
+        tugasCari = viewModelScope.launch {
+            runCatching { com.kalawatch.data.TautanLokasi.selesaikan(teks, dekat) { k, d -> pencari.cari(k, d, lengkap = true) } }
                 .onSuccess { memuatRute = false; pilih(it) }
-                .onFailure { memuatRute = false; pesan = it.message?.takeIf { _ -> it is java.io.IOException && it !is java.net.UnknownHostException } ?: "Tautan gagal dibuka: periksa internet" }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; memuatRute = false; pesan = it.message?.takeIf { _ -> it is java.io.IOException && it !is java.net.UnknownHostException } ?: "Tautan gagal dibuka: periksa internet" }
         }
     }
 
@@ -94,6 +181,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun batal() {
         tugasRute?.cancel()
+        tugasCari?.cancel()
+        mencari = false; memuatRute = false; kabarCari = null; kelompok = null; bisaLengkap = false
         tujuan = null
         pratinjau = null
         kataCari = ""
@@ -127,7 +216,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val r = pratinjau ?: return
         NavRepository.sesi.value = Sesi(t.lokasi, t.nama, moda, r)
         NavService.mulai(getApplication())
-        jam.kirim("🧭 Navigasi mulai", "Menuju ${t.nama}")
+        if (!(pengaturan.petaWatchface && com.kalawatch.link.Jam.siap)) jam.kirim("🧭 Navigasi mulai", "Menuju ${t.nama}")
     }
 
     fun stop() {
